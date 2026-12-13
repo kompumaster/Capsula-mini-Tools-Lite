@@ -264,6 +264,16 @@ class AgentCfg(Base):
         patch_agentcfg.apply(tree)
         self.assertEqual(tree.mode(patch_agentcfg.ENV_PATH), 0o600)
         self.assertEqual(tree.mode(patch_agentcfg.PROMPT_PATH), 0o644)
+        self.assertEqual(tree.mode(patch_agentcfg.SETTINGS_PATH), 0o644)
+
+    def test_settings(self):
+        tree = self.tree()
+        patch_agentcfg.apply(tree)
+        data = tree.read(patch_agentcfg.SETTINGS_PATH)
+        self.assertEqual(data, asset_bytes(patch_agentcfg.SETTINGS_ASSET))
+        self.assertIn(b"[ww]", data)
+        self.assertIn(b"engine=openai", data)
+        self.assertIn(b"age_limit=120", data)
 
 
 class AgentBoot(Base):

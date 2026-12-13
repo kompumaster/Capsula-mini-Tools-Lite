@@ -163,20 +163,22 @@ micro_llm/net/              http, sse
 `rcS` строит список `S??*` до overlay-монтирования, поэтому overlay
 не подходит.
 
-Шаблоны лежат в `core/bins/config/`: `example.env` (ключи, без значений)
-и `system.txt` (промпт). Патч `agentcfg` кладёт их в `/home` как `.env`
-и `system.txt`, только если файлов нет. Ключи впишите в `example.env` до
-применения патча - они попадут в прошивку; можно и после, в `/home/.env`
-по SSH.
+Шаблоны лежат в `core/bins/config/`: `example.env` (ключи, без значений),
+`system.txt` (промпт) и `a_settings.ini` (умолчания агента). Патч
+`agentcfg` кладёт их в `/home` как `.env`, `system.txt` и
+`a_settings.ini`, только если файлов нет. Ключи впишите в `example.env`
+до применения патча - они попадут в прошивку; можно и после, в
+`/home/.env` по SSH.
 
 ## Что задаётся отдельно
 
 - `/home/.env` - ключи `YANDEX_API`, `OAI_LLM_API`, `OAI_LLM_URL`,
   `OAI_LLM_MODEL`;
-- `/home/a_settings.ini` - настройки агента (создаётся при первом
-  старте из умолчаний: `[ww]` алиса 0.7/5, `[asr]` -55/0.13/1.5,
-  `[tts]` yandexv1/jane, `last_volume=35`, авто-яркость включена,
-  `age_limit=120`);
+- `/home/a_settings.ini` - настройки агента (шаблон в
+  `core/bins/config/a_settings.ini`, ставит патч `agentcfg`; если файла
+  нет, агент создаёт такой же из умолчаний). Значения: `[ww]` алиса
+  0.7/5, `[asr]` -55/0.13/1.5, `[tts]` yandexv1/jane,
+  `last_volume=35`, авто-яркость включена, `age_limit=120`;
 - `/home/system.txt` - системный промпт LLM (шаблон - в
   `core/bins/config/system.txt`, ставит патч `agentcfg`);
 - `micro_tts` кеш - `/home/microp/tts_cache`, логи - `/home/microp/logs`.

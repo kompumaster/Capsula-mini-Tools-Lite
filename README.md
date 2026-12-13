@@ -59,6 +59,12 @@ IP по умолчанию ищется через `core/common/find_ip.py`. С�
 
 ## Патчи
 
+У колонки два системных раздела - `system_a` и `system_b`, загружается
+только один. При бэкапе утилита читает окружение загрузчика и узнаёт,
+какая система активна, пишет это в `status.txt` (`active_slot`), а
+патчи применяет к активному слоту. В меню «Патчи» сверху видно, к
+какому разделу пойдут изменения.
+
 | Патч | Что делает | Реализация |
 |---|---|---|
 | LAPI | локальный API, `:80` | `permanent/lapi` = `on` |
@@ -70,7 +76,7 @@ IP по умолчанию ищется через `core/common/find_ip.py`. С�
 | Подключить `/home` (`home`) | подключает `/data/permanent/home` как `/home` | `S05home.sh` → `/etc/init.d/S05home.sh` |
 | Micropython (`mpython`) | бинарник и профиль окружения в overlay `data` | `data/overlay/upper/usr/bin/micropython`, `data/overlay/upper/etc/profile.d/10-micropython.sh` |
 | MP Libs (`mplibs`) | Библиотеки Micropython для работы с колонкой | `permanent/home/microp/` (`micro_hal`, `micro_tts`, `micro_asr`, `micro_server`, `micro_ww`, `micro_ui`, `micro_agent`, `micro_llm`) |
-| Настр. MP агента (`agentcfg`) | шаблон `example.env` (без ключей) и `system.txt` | `permanent/home/.env`, `permanent/home/system.txt` |
+| Настр. MP агента (`agentcfg`) | `example.env` без ключей, `system.txt` и `a_settings.ini` | `permanent/home/.env`, `permanent/home/system.txt`, `permanent/home/a_settings.ini` |
 | Старт MP агента (`agentboot`) | init-скрипты агента | `etc/init.d/S98micro_ui.sh`, `S99micro_agent.sh` |
 | Hostapd (`hostapd`) | кладёт `hostapd` в overlay `data` | `data/overlay/upper/usr/bin/hostapd` |
 | Dnsmasq (`dnsmasq`) | кладёт `dnsmasq` с DHCP в overlay `data` | `data/overlay/upper/usr/bin/dnsmasq` |
@@ -90,6 +96,23 @@ Enter; пункт `10` доступен. В строке каждого патч
 Патч `yse` ставит пакетный менеджер Entware и .yap: клиент, статический
 curl (mbedTLS) и профиль PATH. После прошивки - `yse bootstrap`, затем
 `yse install …`. Подробности - [README](core/bins/yse/README.md).
+
+## Свой голосовой помощник (micro_agent)
+
+Патчи `mplibs`, `agentcfg` и `agentboot` вместе дают готового
+голосового помощника вместо VK-ассистента. Его ядро - `micro_agent`,
+оркестратор сценария «часы → ключевая фраза → вопрос → ответ»:
+
+- фраза-активация - `micro_ww`, локально, без сети: по умолчанию
+  «Алиса», меняется в `/home/a_settings.ini` (`[ww] model`);
+- распознавание вопроса - `micro_asr` (Yandex SpeechKit);
+- умный ответ - `micro_llm`: движок `openai` по умолчанию, модель
+  `perplexity/sonar` умеет искать погоду, курсы и т. п.;
+- озвучка - `micro_tts` (голос `jane`);
+- дисплей и кольцо - отдельный процесс `micro_ui`.
+
+Пошаговая установка - [STEPS.md](STEPS.md). Устройство, команды и
+настройки - [README агента](core/bins/micro_p_libs/micro_agent/README.md).
 
 ## MicroPython: библиотеки
 
@@ -155,11 +178,10 @@ OpenAI-совместимый сервис по `OAI_LLM_URL`) и `fake`; сес
 `10-micropython.sh` (патч `mpython`) добавляет `.frozen` в
 `MICROPYPATH`, без чего нет `ssl` и Edge TTS не работает.
 
-Патч `agentcfg` кладёт в `/home` шаблон `example.env` (без ключей) под
-именем `.env`, а также `system.txt`; существующие файлы не
-перезаписываются. Чтобы заработали LLM и облачные TTS/ASR, переименуйте
-`example.env` в `.env` и пропишите ключи. `a_settings.ini` не копируется -
-агент создаёт его сам при первом старте из умолчаний.
+Патч `agentcfg` кладёт в `/home` шаблон `example.env` без ключей под
+именем `.env`, а также `system.txt` и `a_settings.ini`; существующие
+файлы не перезаписываются. Чтобы заработали LLM и облачные TTS/ASR,
+впишите ключи в `/home/.env` после установки.
 Патч `agentboot` ставит `S98micro_ui.sh` и `S99micro_agent.sh` в
 `/rom/etc/init.d` (`system_b`), чтобы UI и агент стартовали сами.
 
