@@ -14,6 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import fw_io.cli as fw_cli  # noqa: E402
+from fw_io import env  # noqa: E402
 from fw_io.parts import PEB, size_for  # noqa: E402
 from fw_io.transport import (  # noqa: E402
     BLOCK, Transport, UsbError, release_device, retryable)
@@ -325,6 +326,52 @@ class Close(unittest.TestCase):
         transport = Transport(mock.Mock())
         transport.device = None
         transport.close()
+
+
+class ReadMem(unittest.TestCase):
+    def test_reads_blocks(self):
+        data = bytes(range(256)) * (BLOCK // 256) * 2
+        device = FakeReadDevice(data)
+        transport = FakeTransport(device)
+        got = transport.read_mem(0x02000000, len(data))
+        self.assertEqual(got, data)
+        self.assertEqual(transport.commands,
+                         [f"upload mem 0x2000000 normal 0x{len(data):x}"])
+
+
+class Env(unittest.TestCase):
+    def test_parse_slot_boot_b(self):
+        self.assertEqual(
+            env.parse_slot("boot_part=boot_b\nactive_slot=_b\n"), "system_b")
+
+    def test_parse_slot_boot_a(self):
+        self.assertEqual(env.parse_slot("boot_part=boot_a\n"), "system_a")
+
+    def test_parse_slot_disagree(self):
+        self.assertEqual(
+            env.parse_slot("boot_part=boot_a\nactive_slot=_b\n"), "unknown")
+
+    def test_parse_slot_data(self):
+        self.assertEqual(env.parse_slot("boot_part=data\n"), "unknown")
+
+    def test_parse_slot_empty(self):
+        self.assertEqual(env.parse_slot(""), "unknown")
+
+    def test_parse_slot_active_only(self):
+        self.assertEqual(env.parse_slot("active_slot=_a\n"), "system_a")
+
+    def test_capture_env(self):
+        body = b"boot_part=boot_b\nactive_slot=_b\n\0"
+        data = body + b"\0" * (env.ENV_SIZE - len(body))
+        device = FakeReadDevice(data)
+        transport = FakeTransport(device)
+        got = env.capture_env(transport)
+        self.assertEqual(got, "boot_part=boot_b\nactive_slot=_b")
+        self.assertEqual(transport.commands, [
+            f"mw.b {env.ENV_ADDR:#x} 0 {env.ENV_SIZE:#x}",
+            f"env export -t {env.ENV_ADDR:#x}",
+            f"upload mem {env.ENV_ADDR:#x} normal {env.ENV_SIZE:#x}",
+        ])
 
 
 if __name__ == "__main__":

@@ -21,8 +21,17 @@ DATA = b"\x5a" * 4096
 
 
 class FakeTransport:
-    def __init__(self, error=None):
+    def __init__(self, error=None,
+                 env_text="boot_part=boot_b\nactive_slot=_b\n"):
         self.error = error
+        self.env_text = env_text
+
+    def command(self, command, timeout=15000):
+        pass
+
+    def read_mem(self, addr, size):
+        body = (self.env_text + "\0").encode("utf-8")
+        return body + b"\0" * (size - len(body))
 
     def read_partition(self, part, size, out, progress, force=False):
         if self.error is not None:
@@ -77,8 +86,16 @@ class Backup(unittest.TestCase):
             files = sorted(p.name for p in backup.iterdir())
             staging_exists = staging.exists()
         self.assertEqual(code, 0)
-        self.assertEqual(files, ["system_a.bin"])
+        self.assertEqual(files, ["status.txt", "system_a.bin"])
         self.assertFalse(staging_exists)
+
+    def test_success_writes_active_slot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            code, _err, backup, _staging = self.run_main(
+                FakeTransport(), directory)
+            status = (backup / "status.txt").read_text()
+        self.assertEqual(code, 0)
+        self.assertIn("active_slot=system_b", status)
 
     def test_success_archives_old_parts(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -96,7 +113,7 @@ class Backup(unittest.TestCase):
                 with zipfile.ZipFile(archives[0]) as bundle:
                     names = bundle.namelist()
         self.assertEqual(code, 0)
-        self.assertEqual(files, ["system_a.bin"])
+        self.assertEqual(files, ["status.txt", "system_a.bin"])
         self.assertEqual(len(archives), 1)
         self.assertIn("old.bin", names)
         self.assertIn("status.txt", names)

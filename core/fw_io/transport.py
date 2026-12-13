@@ -296,15 +296,15 @@ class Transport:
                 raise UsbError(f"TPL отклонил {command!r}: {response!r}")
             return
 
-    def _read_blocks(self, part: str, size: int, on_block,
+    def _read_stream(self, command: str, size: int, on_block,
                      progress, allow_short: bool) -> int:
-        """Читает раздел блоками и отдаёт их в on_block; без записи."""
+        """Армит `command`, читает блоки и отдаёт их в on_block; без записи."""
         import usb.core
 
         self.keepalive()
         received = 0
         epin, _ = self.endpoints()
-        self.command(f"upload store {part} normal 0x{size:x}")
+        self.command(command)
         while received < size:
             try:
                 request = bytes(self.device.ctrl_transfer(
@@ -360,6 +360,25 @@ class Transport:
             if sys.platform == "win32":
                 time.sleep(BLOCK_GAP)
         return received
+
+    def _read_blocks(self, part: str, size: int, on_block,
+                     progress, allow_short: bool) -> int:
+        """Читает раздел через `upload store`; без записи."""
+        return self._read_stream(
+            f"upload store {part} normal 0x{size:x}",
+            size, on_block, progress, allow_short)
+
+    def read_mem(self, addr: int, size: int) -> bytes:
+        """`upload mem <addr> normal <size>` + чтение bulk IN; байты."""
+        buf = bytearray()
+
+        def sink(block: bytes) -> None:
+            buf.extend(block)
+
+        self._read_stream(
+            f"upload mem {addr:#x} normal {size:#x}",
+            size, sink, lambda n, total: None, False)
+        return bytes(buf)
 
     def read_partition(self, part: str, size: int, output: Path,
                        progress=lambda n, total: None,

@@ -24,6 +24,7 @@ from common.archive import archive_folder
 from common.colors import GREEN, RED, paint
 from common.sizes import APPROX
 from common.ubi_check import check_ubi
+from fw_io import env
 from fw_io.parts import size_for
 from fw_io.transport import Transport, UsbError
 
@@ -90,6 +91,13 @@ def swap_staging() -> Path | None:
     return archived
 
 
+def write_slot(folder: Path, slot: str) -> None:
+    """Записывает активный слот в status.txt (для патч-шага)."""
+    path = folder / "status.txt"
+    path.write_text(
+        f"# fw_patch_lite status 1\nactive_slot={slot}\n", encoding="utf-8")
+
+
 def progress(part: str, label: str):
     """Проценты от приблизительного размера раздела, не от запроса."""
     last = 0
@@ -131,6 +139,24 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
+        # Активный слот (какая система загружается) - из u-boot окружения.
+        slot = "unknown"
+        try:
+            slot = env.parse_slot(env.capture_env(transport))
+        except Exception as exc:
+            print(paint(
+                f"warning: не прочитать окружение ({type(exc).__name__}: "
+                f"{exc}); слот неизвестен", RED, sys.stderr),
+                file=sys.stderr)
+        color = GREEN if slot in ("system_a", "system_b") else RED
+        print(f"активный слот: {paint(slot, color)}")
+        try:
+            write_slot(STAGING, slot)
+        except OSError as exc:
+            print(paint(
+                f"warning: не записать слот в status.txt: {exc}",
+                RED, sys.stderr), file=sys.stderr)
+
         for part in PARTS:
             target = STAGING / f"{part}.bin"
             working = STAGING / f"{part}.bin.bad"
