@@ -140,6 +140,12 @@ def patch_menu(screen: Screen) -> None:
     while True:
         screen.clear()
         screen.title("Патчи")
+        slot, known = actions.system_target(data)
+        if known:
+            screen.message(f"Система:  {slot}")
+        else:
+            screen.message(paint(
+                f"Система:  {slot} (по умолчанию)", RED))
         screen.message(f"Источник: {actions.BACKUP}")
         screen.message(f"Выход:    {actions.PATCHED}")
         if error:

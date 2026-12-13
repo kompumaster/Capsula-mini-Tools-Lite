@@ -9,7 +9,7 @@ from .common import kill_stub, present_sha, stub_hashes
 KEY = "swu"
 TITLE = "Обновление SW"
 SUMMARY = "заменить SW обновление пустышкой, необратимо"
-PART = "system_b"
+PART = "system"
 KIND = "kill"
 FLAG = "swupdate"
 ORDER = 60

@@ -74,20 +74,32 @@ def backup_status_text(path: Path | None = None) -> list[str]:
     except PatchError as exc:
         return [f"ошибка status.txt: {exc}"]
 
+    # Свежий бэкап: в status.txt только active_slot; пересобираем
+    # полный статус, чтобы показать состояния патчей.
+    if default and not any(key.endswith(".file") for key in data):
+        code, _data, error = patch_status()
+        if code:
+            return [f"статус не снят: {error or 'ошибка status'}"]
+        try:
+            data = fwstatus.read_status(BACKUP / STATUS_NAME)
+        except PatchError as exc:
+            return [f"ошибка status.txt: {exc}"]
+
     lines = []
     for part in PART_ORDER:
-        name = data.get(f"{part}.file")
+        phys = fwstatus.physical_part(part, data)
+        name = data.get(f"{phys}.file")
         if not name:
             continue
         states = []
         for key in fwstatus.PART_KEYS[part]:
-            value = data.get(f"{part}.{key}")
+            value = data.get(f"{phys}.{key}")
             if value is None:
                 continue
             value = display_state(part, key, value)
             states.append(f"{key}={value}")
         lines.append(f"{name}: " + " ".join(states) if states else name)
-    return lines or ["в status.txt нет данных system_b/data"]
+    return lines or ["в status.txt нет данных system/data"]
 
 
 def tar_images() -> list[TarImage]:
@@ -153,6 +165,12 @@ def patch_status() -> tuple[int, dict, str]:
         return 1, {}, str(exc)
 
 
+def system_target(data: dict[str, str]) -> tuple[str, bool]:
+    """(физический системный слот, известен ли он из status.txt)."""
+    slot = data.get("active_slot")
+    return fwstatus.system_slot(data), slot in ("system_a", "system_b")
+
+
 def patch_flags(overrides: dict[str, str]) -> list[str]:
     args = []
     for key in FEATURES:
@@ -174,7 +192,8 @@ def current_patch_state(data: dict[str, str], key: str) -> str | None:
     module = PATCHES.get(key) or KILLS.get(key)
     if module is None:
         return None
-    value = data.get(f"{module.PART}.{key}")
+    phys = fwstatus.physical_part(module.PART, data)
+    value = data.get(f"{phys}.{key}")
     if module.KIND == "kill":
         if value == "on":
             return "work"
@@ -230,7 +249,7 @@ def enable_all(overrides: dict[str, str],
             overrides[key] = "kill"
 
 
-IMAGE_PARTS = PART_ORDER
+IMAGE_PARTS = ("system_a", "system_b", "data")
 
 
 @dataclass
@@ -241,12 +260,13 @@ class ImageInfo:
 
 
 def image_states(data: dict[str, str], part: str) -> str:
+    logical = fwstatus.logical_part(part)
     states = []
-    for key in fwstatus.PART_KEYS.get(part, ()):
+    for key in fwstatus.PART_KEYS.get(logical, ()):
         value = data.get(f"{part}.{key}")
         if value is None:
             continue
-        value = display_state(part, key, value)
+        value = display_state(logical, key, value)
         states.append(f"{key}={value}")
     return " ".join(states) or "нет данных"
 

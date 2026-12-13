@@ -1,6 +1,6 @@
-"""Автозапуск своего агента: init-скрипты в `system_b`.
+"""Автозапуск своего агента: init-скрипты в системном разделе.
 
-Скрипты кладутся в нижний `etc/init.d` раздела `system_b`, который на
+Скрипты кладутся в нижний `etc/init.d` системного раздела, который на
 плате виден как `/rom/etc/init.d`: `rcS` строит список `S??*` до
 монтирования overlay, поэтому скрипты в overlay не стартуют.
 
@@ -21,7 +21,7 @@ from .common import (Ask, asset_sha, drop_asset, present_sha, put_asset)
 KEY = "agentboot"
 TITLE = "Старт MP агента"
 SUMMARY = "Автозапуск своего агента"
-PART = "system_b"
+PART = "system"
 KIND = "toggle"
 FLAG = "agentboot"
 ORDER = 20

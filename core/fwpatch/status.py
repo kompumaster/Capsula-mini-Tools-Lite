@@ -37,13 +37,14 @@ COMPR = {
 
 @dataclass
 class Status:
-    part: str
+    part: str                    # физическое имя раздела (system_a/system_b/data)
     file: str
     size: int
     sha256: str
     compr: str
     states: dict[str, str] = field(default_factory=dict)
     hashes: dict[str, dict[str, str]] = field(default_factory=dict)
+    logical: str = ""            # логическая группа патчей для PART_KEYS; "" = part
 
 
 def sha256_file(path: Path) -> str:
@@ -83,8 +84,9 @@ def detect(tree: TarTree, part: str) -> tuple[dict[str, str],
 
 
 def make_status(part: str, file: str, image: Path, tree: TarTree,
-                params: dict) -> Status:
-    states, hashes = detect(tree, part)
+                params: dict, logical: str | None = None) -> Status:
+    key = logical if logical is not None else part
+    states, hashes = detect(tree, key)
     return Status(
         part=part,
         file=file,
@@ -93,6 +95,7 @@ def make_status(part: str, file: str, image: Path, tree: TarTree,
         compr=compr_name(params.get("sb", {}).get("compr")),
         states=states,
         hashes=hashes,
+        logical=key,
     )
 
 
@@ -105,11 +108,12 @@ def render(statuses: list[Status]) -> str:
             f"{status.part}.sha256={status.sha256}",
             f"{status.part}.compr={status.compr}",
         ])
-        for key in PART_KEYS.get(status.part, ()):
+        group = status.logical or logical_part(status.part)
+        for key in PART_KEYS.get(group, ()):
             lines.append(f"{status.part}.{key}={status.states.get(key, 'off')}")
-            for logical, digest in status.hashes.get(key, {}).items():
+            for name, digest in status.hashes.get(key, {}).items():
                 lines.append(
-                    f"{status.part}.{key}.{logical}.sha256={digest}")
+                    f"{status.part}.{key}.{name}.sha256={digest}")
     return "\n".join(lines) + "\n"
 
 
@@ -156,18 +160,48 @@ def write_status(path: Path, statuses: list[Status]) -> None:
     os.replace(tmp, path)
 
 
+def system_slot(data: dict[str, str]) -> str:
+    """Физический системный слот из status.txt (`active_slot`).
+
+    Возвращает `system_a`/`system_b`; при отсутствии или неверном
+    значении - фолбэк `system_b`.
+    """
+    slot = data.get("active_slot")
+    if slot in ("system_a", "system_b"):
+        return slot
+    return "system_b"
+
+
+def physical_part(logical: str, data: dict[str, str]) -> str:
+    """Физическое имя раздела для логического имени.
+
+    Логическое `system` (группа системных патчей) отображается в
+    активный слот; остальные имена возвращаются как есть (`data`).
+    """
+    if logical == "system":
+        return system_slot(data)
+    return logical
+
+
+def logical_part(physical: str) -> str:
+    """Логическое имя раздела для физического имени."""
+    if physical in ("system_a", "system_b"):
+        return "system"
+    return physical
+
+
 def file_map(data: dict[str, str]) -> dict[str, str]:
-    """part -> имя файла из status.txt."""
-    result = {}
-    for part in PART_ORDER:
-        value = data.get(f"{part}.file")
-        if value:
-            result[part] = value
-    return result
+    """part -> имя файла из status.txt (ключи `<part>.file`)."""
+    return {
+        key[:-len(".file")]: value
+        for key, value in data.items()
+        if key.endswith(".file")
+    }
 
 
 __all__ = [
     "PART_KEYS", "Status", "detect", "make_status", "render",
     "parse_status", "read_status", "write_status", "file_map",
-    "compr_name", "sha256_file",
+    "compr_name", "sha256_file", "system_slot", "physical_part",
+    "logical_part",
 ]

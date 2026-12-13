@@ -1,6 +1,6 @@
 """Home: восстановить `/home -> /data/permanent/home` при загрузке.
 
-Скрипт `S05home.sh` кладётся в `system_b`; он выполняется после
+Скрипт `S05home.sh` кладётся в системный раздел; он выполняется после
 монтирования `/data` и overlay и переживает очистку overlay.
 """
 
@@ -14,7 +14,7 @@ from .common import (Ask, asset_sha, drop_asset, present_sha,
 KEY = "home"
 TITLE = "Подключить /home"
 SUMMARY = "подключить /data/permanent/home как /home"
-PART = "system_b"
+PART = "system"
 KIND = "toggle"
 FLAG = "home"
 ORDER = 16

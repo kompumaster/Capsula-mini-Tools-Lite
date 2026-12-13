@@ -2,7 +2,7 @@
 
 После overlay-монтирования `/data/overlay/upper` файлы видны как
 `/usr/bin/micropython` и `/etc/profile.d/10-micropython.sh`.
-`system_b` не меняется.
+Системный раздел не меняется.
 """
 
 from __future__ import annotations

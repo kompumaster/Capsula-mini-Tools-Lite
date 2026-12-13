@@ -22,9 +22,9 @@ read_params = read_ubi_params
 
 SIZE_TOLERANCE = 0.10
 
-# Раздел -> имя тома в образе; патчер работает только с этими двумя.
+# Физический раздел -> имя тома в образе.
 EXPECTED_VOLUME = {
-    part: VOLUMES[part] for part in ("system_b", "data")
+    part: VOLUMES[part] for part in ("system_a", "system_b", "data")
 }
 
 Ask = Callable[[str, bool], bool]

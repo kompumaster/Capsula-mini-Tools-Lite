@@ -68,11 +68,12 @@ def toggle_dest(module) -> tuple[str, str]:
     return f"{module.FLAG}_on", f"{module.FLAG}_off"
 
 
-def output_name(part: str, tree: TarTree) -> str:
-    states, _ = status.detect(tree, part)
+def output_name(part: str, tree: TarTree, logical: str | None = None) -> str:
+    group = logical if logical is not None else part
+    states, _ = status.detect(tree, group)
     known = stub_hashes()
     keys: list[str] = []
-    for module in BY_PART.get(part, ()):
+    for module in BY_PART.get(group, ()):
         if module.KIND == "toggle":
             if states.get(module.KEY) == "on":
                 keys.append(module.KEY)
@@ -83,11 +84,14 @@ def output_name(part: str, tree: TarTree) -> str:
     return f"{part}{suffix}.bin"
 
 
-def save_status(folder: Path, statuses: list[status.Status]) -> None:
+def save_status(folder: Path, statuses: list[status.Status],
+                base: dict[str, str] | None = None) -> None:
     path = folder / STATUS_NAME
     existing: dict[str, str] = {}
     if path.is_file():
         existing = status.read_status(path)
+    if base and "active_slot" in base:
+        existing.setdefault("active_slot", base["active_slot"])
     for entry in statuses:
         prefix = f"{entry.part}."
         for key in [k for k in existing if k.startswith(prefix)]:
@@ -105,17 +109,18 @@ def save_status(folder: Path, statuses: list[status.Status]) -> None:
 
 
 def compare_status(data: dict[str, str], part: str, image: Path,
-                   tree: TarTree) -> None:
+                   tree: TarTree, logical: str | None = None) -> None:
+    group = logical if logical is not None else part
     if not data:
         return
-    actual, _ = status.detect(tree, part)
+    actual, _ = status.detect(tree, group)
     problems = []
     recorded_sha = data.get(f"{part}.sha256")
     if recorded_sha:
         actual_sha = status.sha256_file(image)
         if recorded_sha != actual_sha:
             problems.append("sha256 образа")
-    for key in status.PART_KEYS.get(part, ()):
+    for key in status.PART_KEYS.get(group, ()):
         recorded = data.get(f"{part}.{key}")
         if recorded and recorded != actual.get(key):
             problems.append(
@@ -201,29 +206,33 @@ def run_status(args) -> int:
     TMP.mkdir(parents=True, exist_ok=True)
 
     for part in PART_ORDER:
-        name = data.get(f"{part}.file")
-        path = (resolve_input(src, part, data) if name
-                else src / f"{part}.bin")
+        phys = status.physical_part(part, data)
+        name = data.get(f"{phys}.file")
+        path = (resolve_input(src, phys, data) if name
+                else src / f"{phys}.bin")
         if not path.is_file():
             if name:
                 raise PatchError(f"нет файла {path}")
             continue
-        params = checks.validate_image(path, part, no_check_size=True)
+        params = checks.validate_image(path, phys, no_check_size=True)
         with tempfile.TemporaryDirectory(dir=str(TMP)) as tmp:
-            tar = Path(tmp) / f"{part}.tar"
-            build.unpack(path, part, tar)
+            tar = Path(tmp) / f"{phys}.tar"
+            build.unpack(path, phys, tar)
             tree = TarTree(tar)
             statuses.append(
-                status.make_status(part, path.name, path, tree, params))
+                status.make_status(phys, path.name, path, tree, params,
+                                   logical=part))
 
     if not statuses:
-        raise PatchError(f"в {src} нет "
-                          f"{', '.join(p + '.bin' for p in PART_ORDER)}")
-    status.write_status(src / STATUS_NAME, statuses)
+        names = ", ".join(f"{status.physical_part(p, data)}.bin"
+                          for p in PART_ORDER)
+        raise PatchError(f"в {src} нет {names}")
+    save_status(src, statuses)
     print(f"источник: {src}")
     print()
     for entry in statuses:
-        print(f"{entry.file}: {state_text(entry.part, entry.states)}")
+        print(f"{entry.file}: "
+              f"{state_text(entry.logical or entry.part, entry.states)}")
     print()
     print(f"status: {src / STATUS_NAME}")
     return 0
@@ -285,10 +294,12 @@ def run_patch(args) -> int:
 
     data = load_status(src)
     parts = needed_parts(args)
-    paths = {part: resolve_input(src, part, data) for part in parts}
+    phys = {part: status.physical_part(part, data) for part in parts}
+    paths = {part: resolve_input(src, phys[part], data) for part in parts}
     params = {
         part: checks.validate_image(
-            paths[part], part, no_check_size=args.no_check_size, ask=ask)
+            paths[part], phys[part],
+            no_check_size=args.no_check_size, ask=ask)
         for part in parts
     }
 
@@ -314,10 +325,10 @@ def run_patch(args) -> int:
         with tempfile.TemporaryDirectory(dir=str(TMP)) as tmp:
             for part in parts:
                 image = paths[part]
-                tar = Path(tmp) / f"{part}.tar"
-                build.unpack(image, part, tar)
+                tar = Path(tmp) / f"{phys[part]}.tar"
+                build.unpack(image, phys[part], tar)
                 tree = TarTree(tar)
-                compare_status(data, part, image, tree)
+                compare_status(data, phys[part], image, tree, logical=part)
 
                 before_states, _ = status.detect(tree, part)
                 before = tree.snapshot()
@@ -328,8 +339,8 @@ def run_patch(args) -> int:
                     print(f"{image.name}: "
                           f"{state_text(part, before_states)} - изменений нет")
                     inspected_statuses.append(
-                        status.make_status(part, image.name, image, tree,
-                                           params[part]))
+                        status.make_status(phys[part], image.name, image, tree,
+                                           params[part], logical=part))
                     print()
                     continue
 
@@ -338,8 +349,8 @@ def run_patch(args) -> int:
                       f" -> {state_text(part, after_states)}")
                 print_diff(added, removed, changed)
 
-                out_tar = dest / f"{part}.tar"
-                name = output_name(part, tree)
+                out_tar = dest / f"{phys[part]}.tar"
+                name = output_name(phys[part], tree, logical=part)
                 final = dest / name
                 if final.exists() and not args.force:
                     raise PatchError(
@@ -348,8 +359,8 @@ def run_patch(args) -> int:
                 tree.write(out_tar)
                 build.pack(out_tar, final, compr=compr,
                            expected=params[part], force=args.force)
-                entry = status.make_status(part, final.name, final, tree,
-                                           params[part])
+                entry = status.make_status(phys[part], final.name, final, tree,
+                                           params[part], logical=part)
                 new_statuses.append(entry)
                 print(f"  tar:    {out_tar}")
                 print(f"  образ:  {final} "
@@ -357,7 +368,7 @@ def run_patch(args) -> int:
                 print()
 
         if new_statuses:
-            save_status(dest, new_statuses)
+            save_status(dest, new_statuses, base=data)
     except Exception:
         if staging is not None:
             discard_staging(staging)

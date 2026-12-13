@@ -99,6 +99,24 @@ class BackupActions(unittest.TestCase):
             lines = actions.backup_status_text()
         self.assertIn("system_b.bin: adb=on", "\n".join(lines))
 
+    def test_status_rebuilds_slot_only(self):
+        status = self.dir / "status.txt"
+        status.write_text("active_slot=system_b\n", encoding="utf-8")
+
+        def fake():
+            status.write_text(
+                "active_slot=system_b\n"
+                "system_b.file=system_b.bin\n"
+                "system_b.adb=off\n",
+                encoding="utf-8")
+            return 0, {}, ""
+
+        with mock.patch.object(actions, "STATUS", status), \
+             mock.patch.object(actions, "BACKUP", self.dir), \
+             mock.patch.object(actions, "patch_status", side_effect=fake):
+            lines = actions.backup_status_text()
+        self.assertIn("system_b.bin: adb=off", "\n".join(lines))
+
     def test_status(self):
         path = self.dir / "status.txt"
         path.write_text(
@@ -177,9 +195,9 @@ class PatchActions(unittest.TestCase):
         self.assertIsNone(actions.current_patch_state({}, "adb"))
 
     def test_display_state(self):
-        self.assertEqual(actions.display_state("system_b", "tele", "on"),
+        self.assertEqual(actions.display_state("system", "tele", "on"),
                          "work")
-        self.assertEqual(actions.display_state("system_b", "tele", "off"),
+        self.assertEqual(actions.display_state("system", "tele", "off"),
                          "kill")
         self.assertEqual(actions.display_state("data", "lapi", "on"), "on")
         fake = SimpleNamespace(PART="data")
@@ -189,7 +207,7 @@ class PatchActions(unittest.TestCase):
             self.assertEqual(
                 actions.display_state("data", "mykill", "off"), "kill")
             self.assertEqual(
-                actions.display_state("system_b", "mykill", "on"), "on")
+                actions.display_state("system", "mykill", "on"), "on")
 
     def test_labels(self):
         self.assertEqual(actions.patch_label(DATA, {}, "adb"), "[on]")
@@ -269,6 +287,15 @@ class PatchActions(unittest.TestCase):
         self.assertEqual(data["system_b.adb"], "on")
         self.assertEqual(error, "")
 
+    def test_system_target(self):
+        self.assertEqual(actions.system_target({"active_slot": "system_a"}),
+                         ("system_a", True))
+        self.assertEqual(actions.system_target({"active_slot": "system_b"}),
+                         ("system_b", True))
+        self.assertEqual(actions.system_target({}), ("system_b", False))
+        self.assertEqual(actions.system_target({"active_slot": "unknown"}),
+                         ("system_b", False))
+
 
 class Quit(unittest.TestCase):
     def test_quit_clears_screen(self):
@@ -288,7 +315,7 @@ class PatchLists(unittest.TestCase):
         self.assertEqual(actions.KILL_FLAGS,
                          {key: f"--{module.FLAG}-kill"
                           for key, module in KILLS.items()})
-        self.assertEqual(actions.IMAGE_PARTS, ("system_b", "data"))
+        self.assertEqual(actions.IMAGE_PARTS, ("system_a", "system_b", "data"))
 
 
 class PatchItems(unittest.TestCase):
@@ -333,6 +360,29 @@ class PatchMenu(unittest.TestCase):
         text = out.getvalue()
         self.assertIn("локальный API, порт 80", text)
         self.assertIn("заменить SW обновление пустышкой, необратимо", text)
+
+    def test_shows_active_slot(self):
+        data = dict(DATA, active_slot="system_a")
+        with mock.patch.object(actions, "has_patch_source",
+                               return_value=True), \
+             mock.patch.object(actions, "patch_status",
+                               return_value=(0, data, "")), \
+             mock.patch.object(app, "read_command",
+                               side_effect=["b"]), \
+             redirect_stdout(io.StringIO()) as out:
+            app.patch_menu(Screen())
+        self.assertIn("Система:  system_a", out.getvalue())
+
+    def test_slot_fallback(self):
+        with mock.patch.object(actions, "has_patch_source",
+                               return_value=True), \
+             mock.patch.object(actions, "patch_status",
+                               return_value=(0, DATA, "")), \
+             mock.patch.object(app, "read_command",
+                               side_effect=["b"]), \
+             redirect_stdout(io.StringIO()) as out:
+            app.patch_menu(Screen())
+        self.assertIn("system_b (по умолчанию)", out.getvalue())
 
     def test_toggle_and_back(self):
         lapi = next(number for number, _title, key in app.PATCH_ITEMS
@@ -422,10 +472,10 @@ class WriteActions(unittest.TestCase):
     def test_load_images(self):
         images = actions.load_images(self.dir)
         self.assertEqual([image.part for image in images],
-                         ["data", "system_b"])
+                         ["data", "system_a", "system_b"])
         self.assertIn("lapi=on", images[0].states)
-        self.assertIn("adb=on", images[1].states)
-        self.assertIn("tele=kill", images[1].states)
+        self.assertIn("adb=on", images[2].states)
+        self.assertIn("tele=kill", images[2].states)
 
     def test_image_states(self):
         self.assertEqual(

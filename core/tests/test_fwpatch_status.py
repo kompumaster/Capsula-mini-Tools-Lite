@@ -55,14 +55,14 @@ class Base(unittest.TestCase):
         return TarTree(path)
 
 
-class DetectSystemB(Base):
+class DetectSystem(Base):
     def test_stock(self):
         tree = self.tar([
             ("usr/bin/telemetryd", b"orig-tele", 0o755),
             ("usr/bin/fwupdater", b"orig-fwu", 0o755),
             ("usr/bin/swupdate", b"orig-swu", 0o755),
         ])
-        states, hashes = detect(tree, "system_b")
+        states, hashes = detect(tree, "system")
         self.assertEqual(states, {
             "adb": "off", "home": "off", "ssh": "off",
             "vkvoice": "off", "vkcall": "off", "slfchk": "off",
@@ -84,7 +84,7 @@ class DetectSystemB(Base):
         tree.replace("usr/bin/telemetryd", NOOP, 0o755)
         tree.replace("usr/bin/swupdate", NOOP, 0o755)
 
-        states, hashes = detect(tree, "system_b")
+        states, hashes = detect(tree, "system")
         self.assertEqual(states, {
             "adb": "on", "home": "off", "ssh": "on",
             "vkvoice": "off", "vkcall": "off", "slfchk": "off",
@@ -100,7 +100,7 @@ class DetectSystemB(Base):
         tree = self.tar([
             ("usr/bin/fwupdater", b"orig-fwu", 0o755),
         ])
-        states, _ = detect(tree, "system_b")
+        states, _ = detect(tree, "system")
         self.assertEqual(states["tele"], "off")
         self.assertEqual(states["swu"], "off")
         self.assertEqual(states["fwu"], "on")
@@ -143,6 +143,7 @@ class Text(Base):
             size=67108864,
             sha256="a" * 64,
             compr="zlib",
+            logical="system",
             states={"adb": "on", "ssh": "on", "tele": "off",
                     "fwu": "on", "swu": "off"},
             hashes={"adb": {"adbd-tcp": "b" * 64},
@@ -204,16 +205,40 @@ class Text(Base):
             ("usr/bin/telemetryd", b"orig", 0o755),
         ])
         status = make_status("system_b", "system_b.bin", image, tree,
-                             {"sb": {"compr": 2}})
+                             {"sb": {"compr": 2}}, logical="system")
         self.assertEqual(status.size, 1)
         self.assertEqual(status.compr, "zlib")
         self.assertEqual(status.states["tele"], "on")
         self.assertEqual(sha256_file(image),
                          "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881")
 
+    def test_make_status_logical_group(self):
+        image = self.dir / "system_a.bin"
+        image.write_bytes(b"x")
+        tree = self.tar([
+            ("usr/bin/telemetryd", b"orig", 0o755),
+        ])
+        status = make_status("system_a", "system_a.bin", image, tree,
+                             {"sb": {"compr": 2}}, logical="system")
+        self.assertEqual(status.part, "system_a")
+        self.assertEqual(status.logical, "system")
+        self.assertEqual(status.states["tele"], "on")
+        text = render([status])
+        self.assertIn("system_a.file=system_a.bin", text)
+        self.assertIn("system_a.tele=on", text)
+        self.assertNotIn("system_b.", text)
+
     def test_bad_line(self):
         with self.assertRaises(PatchError):
             parse_status("no equals\n")
+
+    def test_render_derives_group(self):
+        st = Status(part="system_b", file="system_b.adb.bin", size=2,
+                    sha256="a" * 64, compr="zlib",
+                    states={"adb": "on"}, hashes={})
+        text = render([st])
+        self.assertIn("system_b.file=system_b.adb.bin", text)
+        self.assertIn("system_b.adb=on", text)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""SSH: `dropbearmulti` и `S90dropbear` в разделе system_b.
+"""SSH: `dropbearmulti` и `S90dropbear` в системном разделе.
 
 Один бинарник `dropbearmulti` содержит `dropbear`, `dropbearkey`,
 `scp` и `dbclient`; на плате они доступны как симлинки на него.
@@ -18,7 +18,7 @@ from .common import Ask, asset_sha, drop_asset, present_sha, put_asset
 KEY = "ssh"
 TITLE = "SSH(:2222)"
 SUMMARY = "SSH, порт 2222, capsula/mini"
-PART = "system_b"
+PART = "system"
 KIND = "toggle"
 FLAG = "ssh"
 ORDER = 12

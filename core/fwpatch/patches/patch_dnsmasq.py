@@ -2,7 +2,7 @@
 
 После overlay-монтирования `/data/overlay/upper` файл виден как
 `/usr/bin/dnsmasq` (стоковый `/usr/sbin/dnsmasq` не трогается).
-`system_b` не меняется.
+Системный раздел не меняется.
 """
 
 from __future__ import annotations

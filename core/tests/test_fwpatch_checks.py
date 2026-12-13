@@ -37,12 +37,13 @@ class Base(unittest.TestCase):
 
 class Volumes(unittest.TestCase):
     def test_known(self):
+        self.assertEqual(checks.expected_volume("system_a"), "rootfs")
         self.assertEqual(checks.expected_volume("system_b"), "rootfs")
         self.assertEqual(checks.expected_volume("data"), "data")
 
     def test_unknown(self):
         with self.assertRaises(PatchError):
-            checks.expected_volume("system_a")
+            checks.expected_volume("nope")
 
 
 class Validate(Base):

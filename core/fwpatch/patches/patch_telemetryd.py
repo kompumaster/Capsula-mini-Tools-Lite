@@ -9,7 +9,7 @@ from .common import kill_stub, present_sha, stub_hashes
 KEY = "tele"
 TITLE = "Телеметрияd"
 SUMMARY = "заменить телеметрию пустышкой, необратимо"
-PART = "system_b"
+PART = "system"
 KIND = "kill"
 FLAG = "telemetry"
 ORDER = 40

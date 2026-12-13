@@ -14,7 +14,7 @@ from .common import kill_stub, present_sha, stub_hashes
 KEY = "vkkill"
 TITLE = "Удалить VK-Voice"
 SUMMARY = "заменить VK-Voice пустышкой, необратимо"
-PART = "system_b"
+PART = "system"
 KIND = "kill"
 FLAG = "vk"
 ORDER = 70

@@ -9,7 +9,7 @@ from .common import kill_stub, present_sha, stub_hashes
 KEY = "fwu"
 TITLE = "Обновление FW"
 SUMMARY = "заменить FW обновление пустышкой, необратимо"
-PART = "system_b"
+PART = "system"
 KIND = "kill"
 FLAG = "fwupdate"
 ORDER = 50

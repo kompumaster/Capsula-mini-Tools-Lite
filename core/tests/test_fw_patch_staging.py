@@ -70,10 +70,10 @@ class Base(unittest.TestCase):
             Path(final).write_bytes(b"image")
             return Path(final)
 
-        def fake_save(folder, statuses):
+        def fake_save(folder, statuses, base=None):
             Path(folder, "status.txt").write_text("ok", encoding="utf-8")
 
-        def fake_status(part, name, image, tree_, params):
+        def fake_status(part, name, image, tree_, params, logical=None):
             return SimpleNamespace(part=part, file=name)
 
         patches = [
@@ -185,6 +185,63 @@ class Staging(Base):
         self.assertTrue((self.out / "old.bin").exists())
         self.assertTrue(
             (self.root / "parts_bad" / "system_b.adb.bin").exists())
+
+
+class ActiveSlot(Base):
+    def test_resolves_physical_slot(self):
+        calls = []
+        tree = FakeTree(True)
+        image = self.src / "system_a.bin"
+        image.write_bytes(b"image")
+
+        def fake_unpack(image_, part, out, *, force=False):
+            Path(out).write_bytes(b"tar")
+            return Path(out)
+
+        def fake_pack(tar, final, *, compr="zlib", expected=None,
+                      force=False):
+            Path(final).write_bytes(b"image")
+            return Path(final)
+
+        def fake_save(folder, statuses, base=None):
+            Path(folder, "status.txt").write_text("ok", encoding="utf-8")
+
+        def fake_status(part, name, image_, tree_, params, logical=None):
+            return SimpleNamespace(part=part, file=name)
+
+        def resolve_input(src, part, data):
+            calls.append(part)
+            return image
+
+        patches = [
+            mock.patch.object(cli, "load_status",
+                              return_value={"active_slot": "system_a"}),
+            mock.patch.object(cli, "resolve_input",
+                              side_effect=resolve_input),
+            mock.patch.object(cli.checks, "validate_image",
+                              return_value={"vol_name": "rootfs",
+                                            "size": 1}),
+            mock.patch.object(cli, "TarTree", lambda path: tree),
+            mock.patch.object(cli, "apply_part"),
+            mock.patch.object(cli, "compare_status"),
+            mock.patch.object(cli.status, "detect",
+                              return_value=({"adb": "on"}, {})),
+            mock.patch.object(cli, "output_name",
+                              return_value="system_a.adb.bin"),
+            mock.patch.object(cli.build, "unpack",
+                              side_effect=fake_unpack),
+            mock.patch.object(cli.build, "pack", side_effect=fake_pack),
+            mock.patch.object(cli.status, "make_status",
+                              side_effect=fake_status),
+            mock.patch.object(cli, "save_status", side_effect=fake_save),
+            redirect_stdout(io.StringIO()),
+        ]
+        with ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            code = cli.run_patch(self.args())
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, ["system_a"])
 
 
 if __name__ == "__main__":

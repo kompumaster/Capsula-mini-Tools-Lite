@@ -58,7 +58,7 @@ class Names(Base):
             ("usr/bin/fwupdater", b"orig"),
             ("usr/bin/swupdate", b"orig"),
         ])
-        self.assertEqual(cli.output_name("system_b", tree), "system_b.bin")
+        self.assertEqual(cli.output_name("system_b", tree, logical="system"), "system_b.bin")
 
     def test_patched_system_b(self):
         tree = self.tree([
@@ -70,25 +70,25 @@ class Names(Base):
         patch_ssh.apply(tree)
         patch_telemetryd.kill(tree)
         self.assertEqual(
-            cli.output_name("system_b", tree),
+            cli.output_name("system_b", tree, logical="system"),
             "system_b.adb-ssh-tele.bin")
 
     def test_vkvoice(self):
         tree = self.tree([(patch_vkvoice.PATH, b"script")])
         patch_vkvoice.apply(tree)
-        self.assertEqual(cli.output_name("system_b", tree),
+        self.assertEqual(cli.output_name("system_b", tree, logical="system"),
                          "system_b.vkvoice.bin")
 
     def test_vkcall(self):
         tree = self.tree([(patch_vkcall.PATH, b"script")])
         patch_vkcall.apply(tree)
-        self.assertEqual(cli.output_name("system_b", tree),
+        self.assertEqual(cli.output_name("system_b", tree, logical="system"),
                          "system_b.vkcall.bin")
 
     def test_vkkill(self):
         tree = self.tree([(patch_vkkill.PATH, b"orig")])
         patch_vkkill.kill(tree)
-        self.assertEqual(cli.output_name("system_b", tree),
+        self.assertEqual(cli.output_name("system_b", tree, logical="system"),
                          "system_b.vkkill.bin")
 
     def test_mpython(self):
@@ -138,6 +138,7 @@ class StatusFile(Base):
         system_status = status.Status(
             part="system_b", file="system_b.adb.bin", size=2,
             sha256="a" * 64, compr="zlib",
+            logical="system",
             states={"adb": "on"}, hashes={},
         )
         cli.save_status(self.dir, [system_status])
@@ -145,6 +146,32 @@ class StatusFile(Base):
         self.assertIn("data.file=data.lapi.bin", text)
         self.assertIn("data.lapi=on", text)
         self.assertIn("system_b.file=system_b.adb.bin", text)
+        self.assertIn("system_b.adb=on", text)
+
+    def test_preserves_active_slot(self):
+        (self.dir / "status.txt").write_text(
+            "# fw_patch_lite status 1\nactive_slot=system_a\n",
+            encoding="utf-8")
+        system_status = status.Status(
+            part="system_a", file="system_a.adb.bin", size=2,
+            sha256="a" * 64, compr="zlib", logical="system",
+            states={"adb": "on"}, hashes={},
+        )
+        cli.save_status(self.dir, [system_status])
+        text = (self.dir / "status.txt").read_text()
+        self.assertIn("active_slot=system_a", text)
+        self.assertIn("system_a.adb=on", text)
+
+    def test_save_status_seeds_active_slot(self):
+        system_status = status.Status(
+            part="system_b", file="system_b.adb.bin", size=2,
+            sha256="a" * 64, compr="zlib", logical="system",
+            states={"adb": "on"}, hashes={},
+        )
+        cli.save_status(self.dir, [system_status],
+                        base={"active_slot": "system_b"})
+        text = (self.dir / "status.txt").read_text()
+        self.assertIn("active_slot=system_b", text)
         self.assertIn("system_b.adb=on", text)
 
 
@@ -169,7 +196,7 @@ class Flags(unittest.TestCase):
     def test_flag_without_parts(self):
         args = self.args("--adb-on", "--out", "o")
         with mock.patch.object(cli, "BY_PART",
-                               {"system_b": (), "data": ()}):
+                               {"system": (), "data": ()}):
             with self.assertRaises(PatchError):
                 cli.validate(args)
 
@@ -184,7 +211,7 @@ class Flags(unittest.TestCase):
 
     def test_parts(self):
         args = self.args("--adb-on", "--lapi-on", "--out", "o")
-        self.assertEqual(cli.needed_parts(args), ["system_b", "data"])
+        self.assertEqual(cli.needed_parts(args), ["system", "data"])
 
     def test_compression(self):
         self.assertEqual(cli.compression(self.args("--adb-on", "--out", "o",
@@ -198,14 +225,41 @@ class Compare(Base):
         with mock.patch.object(cli, "ask", return_value=False):
             with self.assertRaises(PatchError):
                 cli.compare_status(data, "system_b",
-                                   self.dir / "system_b.bin", tree)
+                                   self.dir / "system_b.bin", tree,
+                                   logical="system")
 
     def test_mismatch_accepted(self):
         tree = self.tree([("usr/bin/telemetryd", b"orig")])
         data = {"system_b.tele": "off"}
         with mock.patch.object(cli, "ask", return_value=True):
             cli.compare_status(data, "system_b",
-                               self.dir / "system_b.bin", tree)
+                               self.dir / "system_b.bin", tree,
+                               logical="system")
+
+
+class SystemSlot(unittest.TestCase):
+    def test_a(self):
+        self.assertEqual(status.system_slot({"active_slot": "system_a"}),
+                         "system_a")
+
+    def test_b(self):
+        self.assertEqual(status.system_slot({"active_slot": "system_b"}),
+                         "system_b")
+
+    def test_unknown_falls_back(self):
+        self.assertEqual(status.system_slot({"active_slot": "unknown"}),
+                         "system_b")
+
+    def test_missing_falls_back(self):
+        self.assertEqual(status.system_slot({}), "system_b")
+
+    def test_physical_system_slot(self):
+        self.assertEqual(
+            status.physical_part("system", {"active_slot": "system_a"}),
+            "system_a")
+
+    def test_physical_data_unchanged(self):
+        self.assertEqual(status.physical_part("data", {}), "data")
 
 
 if __name__ == "__main__":

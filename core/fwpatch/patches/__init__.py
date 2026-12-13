@@ -16,7 +16,7 @@ from . import (patch_adb, patch_agentboot, patch_agentcfg,
                patch_vkkill, patch_vkvoice, patch_yse)
 
 # Порядок применения разделов; не зависит от ORDER патчей.
-PART_ORDER = ("system_b", "data")
+PART_ORDER = ("system", "data")
 
 def validate_registry(modules) -> None:
     """Проверяет метаданные и функции модулей патчей.

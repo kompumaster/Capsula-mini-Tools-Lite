@@ -1,4 +1,4 @@
-"""ADB: `adbd-tcp` и `S91adbd.sh` в разделе system_b."""
+"""ADB: `adbd-tcp` и `S91adbd.sh` в системном разделе."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from .common import (Ask, asset_sha, drop_asset, present_sha,
 KEY = "adb"
 TITLE = "ADB(:5555)"
 SUMMARY = "ADB, порт 5555 без ключа"
-PART = "system_b"
+PART = "system"
 KIND = "toggle"
 FLAG = "adb"
 ORDER = 11

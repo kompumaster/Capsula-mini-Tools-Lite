@@ -15,7 +15,7 @@ from .common import Ask, present_sha
 KEY = "vkcall"
 TITLE = "Откл. VK-Call"
 SUMMARY = "отключить автозапуск VK-Call"
-PART = "system_b"
+PART = "system"
 KIND = "toggle"
 FLAG = "vkcall"
 ORDER = 14

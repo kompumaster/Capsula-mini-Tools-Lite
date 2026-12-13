@@ -1,7 +1,7 @@
 """Hostapd: положить бинарник в overlay раздела data.
 
 После overlay-монтирования `/data/overlay/upper` файл виден как
-`/usr/bin/hostapd`. `system_b` не меняется.
+`/usr/bin/hostapd`. Системный раздел не меняется.
 """
 
 from __future__ import annotations

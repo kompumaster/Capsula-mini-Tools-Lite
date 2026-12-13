@@ -121,7 +121,7 @@ class Adb(Base):
         for path, asset, _mode in patch_adb.FILES:
             self.assertEqual(tree.sha256(path), sha(asset_bytes(asset)))
             self.assertEqual(tree.mode(path), 0o755)
-        self.assertEqual(detect(tree, "system_b")[0]["adb"], "on")
+        self.assertEqual(detect(tree, "system")[0]["adb"], "on")
 
         patch_adb.remove(tree)
         for path, _asset, _mode in patch_adb.FILES:
@@ -157,7 +157,7 @@ class Ssh(Base):
         for path, target in patch_ssh.LINKS:
             self.assertEqual(tree.kind(path), "link")
             self.assertEqual(tree.link_target(path), target)
-        self.assertEqual(detect(tree, "system_b")[0]["ssh"], "on")
+        self.assertEqual(detect(tree, "system")[0]["ssh"], "on")
         patch_ssh.remove(tree)
         for path, _asset, _mode in patch_ssh.FILES:
             self.assertFalse(tree.exists(path))
@@ -564,7 +564,7 @@ class Stubs(Base):
         ])
         for key in KILLS:
             KILLS[key].kill(tree)
-        states = detect(tree, "system_b")[0]
+        states = detect(tree, "system")[0]
         self.assertEqual(states["tele"], "off")
         self.assertEqual(states["fwu"], "off")
         self.assertEqual(states["swu"], "off")
@@ -585,8 +585,8 @@ class Stubs(Base):
 
     def test_registry(self):
         self.assertEqual(PATCHES["lapi"].KEY, "lapi")
-        self.assertEqual(PATCHES["adb"].PART, "system_b")
-        self.assertEqual(PATCHES["ssh"].PART, "system_b")
+        self.assertEqual(PATCHES["adb"].PART, "system")
+        self.assertEqual(PATCHES["ssh"].PART, "system")
         self.assertEqual(set(KILLS), {"tele", "fwu", "swu", "vkkill"})
 
 
@@ -620,7 +620,7 @@ class Registry(unittest.TestCase):
             self.assertTrue(all(module.PART == part for module in modules))
 
     def test_part_order_covers_parts(self):
-        self.assertEqual(patches_pkg.PART_ORDER, ("system_b", "data"))
+        self.assertEqual(patches_pkg.PART_ORDER, ("system", "data"))
         parts = {module.PART for module in patches_pkg.REGISTRY}
         self.assertTrue(parts <= set(patches_pkg.PART_ORDER))
 
@@ -628,7 +628,7 @@ class Registry(unittest.TestCase):
 class RegistryValidation(unittest.TestCase):
     def toggle(self, **changes):
         data = dict(
-            KEY="x", TITLE="X", PART="system_b", KIND="toggle",
+            KEY="x", TITLE="X", PART="system", KIND="toggle",
             FLAG="x", ORDER=1,
             detect=lambda tree: ("off", {}),
             apply=lambda tree, ask=None: None,
@@ -639,7 +639,7 @@ class RegistryValidation(unittest.TestCase):
 
     def kill(self, **changes):
         data = dict(
-            KEY="k", TITLE="K", PART="system_b", KIND="kill",
+            KEY="k", TITLE="K", PART="system", KIND="kill",
             FLAG="k", ORDER=2,
             detect=lambda tree: ("off", {}),
             kill=lambda tree: None,
@@ -711,7 +711,7 @@ class Meta(unittest.TestCase):
         keys, flags, orders = set(), set(), set()
         for module in self.modules():
             self.assertIn(module.KIND, ("toggle", "kill"))
-            self.assertIn(module.PART, ("system_b", "data"))
+            self.assertIn(module.PART, ("system", "data"))
             self.assertTrue(module.TITLE)
             self.assertTrue(module.SUMMARY)
             self.assertTrue(module.FLAG)

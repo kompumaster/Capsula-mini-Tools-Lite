@@ -15,7 +15,7 @@ from .common import Ask, present_sha
 KEY = "slfchk"
 TITLE = "Откл. Selfcheck"
 SUMMARY = "отключить проверку обновления, Wi-Fi и VK-Voice"
-PART = "system_b"
+PART = "system"
 KIND = "toggle"
 FLAG = "slfchk"
 ORDER = 15
