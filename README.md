@@ -90,7 +90,7 @@ ADB на `IP:5555`.
 |---|---|---|
 | LAPI | локальный API на `:80` | `permanent/lapi` = `on` |
 | ADB | ADB по USB и сети `:5555`, без ключа | `usr/bin/adbd` |
-| SSH | SSH на `:2222`, вход `capsula` / `mini` | `dropbearmulti`, `S90dropbear` |
+| SSH | SSH на `:2222`, вход `capsula` / `mini` | `dropbearmulti`, `S90dropbear`, `/usr/bin/id` |
 | VK-Voice (`vkvoice`) | отключает автозапуск VK-Voice, файл остаётся | `S97voice-agent.sh` → `x_S97voice-agent.sh.bak` |
 | VK-Call (`vkcall`) | отключает автозапуск VK-Call, файл остаётся | `S97okcall.sh` → `x_S97okcall.sh.bak` |
 | Selfcheck (`slfchk`) | отключает автозапуск Selfcheck, файл остаётся | `S98selfcheck.sh` → `x_S98selfcheck.sh.bak` |

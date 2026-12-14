@@ -8,6 +8,7 @@
 | `net/hostapd` | hostapd 2.9 для AP, nl80211 | 595 424 | `f32ec902…` |
 | `net/dnsmasq` | dnsmasq 2.90 с DHCP | 338 176 | `4a4286a5…` |
 | `S05home.sh` | подключить `/data/permanent/home` как `/home` | 979 | `aac7e2b1…` |
+| `id.sh` | минимальный `/usr/bin/id` для стокового `/etc/profile` (в BusyBox нет `id`) | 258 | `898f1640…66a4` |
 | `S97micro_player.sh` | запуск `micro_player` (плеер и радио) | 6 558 | `eea3d660…` |
 | `S98micro_ui.sh` | запуск `micro_ui` (дисплей и кольцо) | 6 491 | `6ec70d4b…` |
 | `S99micro_agent.sh` | запуск `micro_agent` | 6 535 | `9e632169…` |

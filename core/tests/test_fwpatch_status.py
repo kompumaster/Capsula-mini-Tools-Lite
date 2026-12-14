@@ -91,7 +91,7 @@ class DetectSystem(Base):
         })
         self.assertEqual(set(hashes["adb"]), {"adbd"})
         self.assertEqual(set(hashes["ssh"]),
-                         {"dropbearmulti", "S90dropbear"})
+                         {"dropbearmulti", "S90dropbear", "id"})
         self.assertEqual(set(hashes["tele"]), {"telemetryd"})
 
     def test_missing_stub_is_off(self):

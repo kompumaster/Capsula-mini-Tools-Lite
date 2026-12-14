@@ -5,6 +5,9 @@
 
 Ассет init-скрипта - `S90dropbear.sh` (для единообразия с
 `S05home.sh`); на плате он ставится как `etc/init.d/S90dropbear`.
+
+Также ставится `/usr/bin/id` (`id.sh`): в стоковом BusyBox нет
+апплета `id`, а `/etc/profile` вызывает `id -u` при входе по SSH.
 """
 
 from __future__ import annotations
@@ -26,16 +29,20 @@ MULTI = "dropbearmulti"
 TARGET = "usr/bin/dropbearmulti"
 INIT_PATH = "etc/init.d/S90dropbear"
 INIT_ASSET = "S90dropbear.sh"
+ID_PATH = "usr/bin/id"
+ID_ASSET = "id.sh"
 
 FILES = (
     (TARGET, MULTI, 0o755),
     (INIT_PATH, INIT_ASSET, 0o755),
+    (ID_PATH, ID_ASSET, 0o755),
 )
 
 # Имена файлов в status.txt.
 LOGICAL = {
     TARGET: "dropbearmulti",
     INIT_PATH: "S90dropbear",
+    ID_PATH: "id",
 }
 
 # Имя на плате -> куда указывает симлинк.

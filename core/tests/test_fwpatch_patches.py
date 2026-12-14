@@ -182,8 +182,9 @@ class Ssh(Base):
     def test_on_off(self):
         tree = self.tree()
         patch_ssh.apply(tree)
-        for path, asset, _mode in patch_ssh.FILES:
+        for path, asset, mode in patch_ssh.FILES:
             self.assertEqual(tree.sha256(path), sha(asset_bytes(asset)))
+            self.assertEqual(tree.mode(path), mode)
         for path, target in patch_ssh.LINKS:
             self.assertEqual(tree.kind(path), "link")
             self.assertEqual(tree.link_target(path), target)
