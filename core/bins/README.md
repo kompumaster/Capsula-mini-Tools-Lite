@@ -3,7 +3,7 @@
 | Файл | Что | Размер | SHA-256 |
 |---|---|---:|---|
 | `dropbearmulti` | SSH: `dropbear`, `dropbearkey`, `scp`, `dbclient` в одном файле | 331 264 | `c4cbdd18…` |
-| `adbd` | ADB, порт 5555, glibc 2.33 + libstdc++ 10 | 1 709 704 | `2afe9c0a…ad23` |
+| `adbd` | ADB: USB (functionfs) и TCP порт 5555, glibc 2.33 + libstdc++ 10 | 1 775 400 | `36fe4681…1a16` |
 | `micropython/micropython` | MicroPython, AArch64/glibc 2.33, куча GC 8 МБ | 921 072 | `d674c703…8f258` |
 | `net/hostapd` | hostapd 2.9 для AP, nl80211 | 595 424 | `f32ec902…` |
 | `net/dnsmasq` | dnsmasq 2.90 с DHCP | 338 176 | `4a4286a5…` |

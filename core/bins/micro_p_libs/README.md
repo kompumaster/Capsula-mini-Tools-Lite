@@ -151,8 +151,8 @@ micro_llm/net/              http, sse
 `models/`; структура сохраняется.
 
 `/home/microp` уже входит в `MICROPYPATH`:
-переменная задаётся в `/etc/init.d/S90dropbear` и
-`/etc/init.d/S91adbd.sh` и в `/etc/profile.d/10-micropython.sh`.
+переменная задаётся в `/etc/init.d/S90dropbear`, в самом `adbd`
+и в `/etc/profile.d/10-micropython.sh`.
 Отдельный `/home/micro_p_libs` не нужен, обёртка `mp` не требуется.
 
 ## Автозапуск и конфиги

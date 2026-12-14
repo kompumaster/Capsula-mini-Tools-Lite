@@ -68,7 +68,7 @@ IP по умолчанию ищется через `core/common/find_ip.py`. С�
 | Патч | Что делает | Реализация |
 |---|---|---|
 | LAPI | локальный API, `:80` | `permanent/lapi` = `on` |
-| ADB | ADB, `:5555` | пересобранный `adbd-tcp`, без проверки ключа |
+| ADB | ADB по USB и `:5555` | пересобранный `adbd`, без проверки ключа |
 | SSH | SSH, `:2222` | `dropbearmulti` (dropbear + dropbearkey + scp + dbclient), `capsula` / `mini` |
 | VK-Voice (`vkvoice`) | отключает автозапуск, файл остаётся | `S97voice-agent.sh` → `x_S97voice-agent.sh.bak` |
 | VK-Call (`vkcall`) | отключает автозапуск, файл остаётся | `S97okcall.sh` → `x_S97okcall.sh.bak` |
@@ -196,8 +196,8 @@ OpenAI-совместимый сервис по `OAI_LLM_URL`) и `fake`; сес
 - UBI разбирается в tar: сохраняются имена, права, uid/gid и симлинки,
   поэтому сборка работает и на Windows -
   [kompumaster/UbiTar](https://github.com/kompumaster/UbiTar).
-- `adbd` пересобран статически (AArch64) - компактнее и без
-  зависимости от стоковой glibc.
+- `adbd` пересобран (AArch64, glibc 2.33 + libstdc++ 10): USB
+  functionfs и TCP `:5555` одновременно, без проверки ключа.
 - `dropbearmulti` - `dropbear` + `dropbearkey` + `scp` + `dbclient`
   в одном файле, вход `capsula` / `mini` без настройки учётной записи.
 - `system` и `data` пересобираются с zlib вместо стокового lzo -

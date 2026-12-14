@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fwpatch import assets  # noqa: E402
@@ -135,17 +136,46 @@ class Adb(Base):
         self.assertEqual(tree.snapshot(), before)
 
     def test_conflict(self):
-        tree = self.tree([("usr/bin/adbd-tcp", b"foreign")])
+        tree = self.tree([("usr/bin/adbd", b"foreign")])
         with self.assertRaises(PatchError):
             patch_adb.apply(tree, ask=lambda q, d: False)
         patch_adb.apply(tree, ask=lambda q, d: True)
-        self.assertEqual(tree.sha256("usr/bin/adbd-tcp"),
+        self.assertEqual(tree.sha256("usr/bin/adbd"),
                          sha(asset_bytes("adbd")))
 
     def test_off_absent(self):
         tree = self.tree()
         patch_adb.remove(tree)
+        self.assertFalse(tree.exists("usr/bin/adbd"))
+
+    def test_legacy_apply_cleanup(self):
+        tree = self.tree([("usr/bin/adbd-tcp", b"old-adbd"),
+                          ("etc/init.d/S91adbd.sh", b"old-s91")])
+        legacy = {"usr/bin/adbd-tcp": sha(b"old-adbd"),
+                  "etc/init.d/S91adbd.sh": sha(b"old-s91")}
+        with mock.patch.dict(patch_adb.LEGACY, legacy, clear=True):
+            patch_adb.apply(tree)
         self.assertFalse(tree.exists("usr/bin/adbd-tcp"))
+        self.assertFalse(tree.exists("etc/init.d/S91adbd.sh"))
+        self.assertTrue(tree.exists("usr/bin/adbd"))
+
+    def test_legacy_foreign_kept(self):
+        tree = self.tree([("usr/bin/adbd-tcp", b"foreign")])
+        with mock.patch.dict(patch_adb.LEGACY,
+                             {"usr/bin/adbd-tcp": sha(b"old-adbd")},
+                             clear=True):
+            patch_adb.apply(tree)
+        self.assertTrue(tree.exists("usr/bin/adbd-tcp"))
+
+    def test_legacy_remove_cleanup(self):
+        tree = self.tree([("usr/bin/adbd-tcp", b"old-adbd"),
+                          ("etc/init.d/S91adbd.sh", b"old-s91")])
+        legacy = {"usr/bin/adbd-tcp": sha(b"old-adbd"),
+                  "etc/init.d/S91adbd.sh": sha(b"old-s91")}
+        with mock.patch.dict(patch_adb.LEGACY, legacy, clear=True):
+            patch_adb.remove(tree)
+        self.assertFalse(tree.exists("usr/bin/adbd-tcp"))
+        self.assertFalse(tree.exists("etc/init.d/S91adbd.sh"))
 
 
 class Ssh(Base):

@@ -24,7 +24,6 @@ TMP = Path(__file__).resolve().parents[2] / "_tmp"
 TMP.mkdir(parents=True, exist_ok=True)
 
 ADBD = (assets.BINS / "adbd").read_bytes()
-S91 = (assets.BINS / "S91adbd.sh").read_bytes()
 S90 = (assets.BINS / "S90dropbear.sh").read_bytes()
 NOOP = (assets.STUBS / "noop").read_bytes()
 
@@ -78,8 +77,7 @@ class DetectSystem(Base):
             ("usr/bin/fwupdater", b"orig-fwu", 0o755),
             ("usr/bin/swupdate", b"orig-swu", 0o755),
         ])
-        tree.add("usr/bin/adbd-tcp", ADBD, 0o755)
-        tree.add("etc/init.d/S91adbd.sh", S91, 0o755)
+        tree.add("usr/bin/adbd", ADBD, 0o755)
         patch_ssh.apply(tree)
         tree.replace("usr/bin/telemetryd", NOOP, 0o755)
         tree.replace("usr/bin/swupdate", NOOP, 0o755)
@@ -91,7 +89,7 @@ class DetectSystem(Base):
             "tele": "off", "fwu": "on", "swu": "off", "vkkill": "off",
             "agentboot": "off",
         })
-        self.assertEqual(set(hashes["adb"]), {"adbd-tcp", "S91adbd.sh"})
+        self.assertEqual(set(hashes["adb"]), {"adbd"})
         self.assertEqual(set(hashes["ssh"]),
                          {"dropbearmulti", "S90dropbear"})
         self.assertEqual(set(hashes["tele"]), {"telemetryd"})
@@ -146,7 +144,7 @@ class Text(Base):
             logical="system",
             states={"adb": "on", "ssh": "on", "tele": "off",
                     "fwu": "on", "swu": "off"},
-            hashes={"adb": {"adbd-tcp": "b" * 64},
+            hashes={"adb": {"adbd": "b" * 64},
                     "tele": {"telemetryd": "c" * 64}},
         )
 
@@ -155,7 +153,7 @@ class Text(Base):
         self.assertIn("# fw_patch_lite status 1", text)
         self.assertIn("system_b.file=system_b.adb-ssh.bin", text)
         self.assertIn("system_b.adb=on", text)
-        self.assertIn("system_b.adb.adbd-tcp.sha256=" + "b" * 64, text)
+        self.assertIn("system_b.adb.adbd.sha256=" + "b" * 64, text)
         self.assertIn("system_b.tele=off", text)
         data = parse_status(text)
         self.assertEqual(data["system_b.adb"], "on")

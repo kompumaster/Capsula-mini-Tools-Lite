@@ -4,8 +4,7 @@
 `scp` и `dbclient`; на плате они доступны как симлинки на него.
 
 Ассет init-скрипта - `S90dropbear.sh` (для единообразия с
-`S05home.sh` и `S91adbd.sh`); на плате он ставится как
-`etc/init.d/S90dropbear`.
+`S05home.sh`); на плате он ставится как `etc/init.d/S90dropbear`.
 """
 
 from __future__ import annotations
