@@ -263,6 +263,7 @@ class AgentCfg(Base):
         state, hashes = patch_agentcfg.detect(tree)
         self.assertEqual(state, "on")
         self.assertIn(patch_agentcfg.ENV_PATH, hashes)
+        self.assertIn(patch_agentcfg.RADIO_PATH, hashes)
 
     def test_apply_keeps_existing(self):
         tree = self.tree()
@@ -295,6 +296,7 @@ class AgentCfg(Base):
         self.assertEqual(tree.mode(patch_agentcfg.ENV_PATH), 0o600)
         self.assertEqual(tree.mode(patch_agentcfg.PROMPT_PATH), 0o644)
         self.assertEqual(tree.mode(patch_agentcfg.SETTINGS_PATH), 0o644)
+        self.assertEqual(tree.mode(patch_agentcfg.RADIO_PATH), 0o644)
 
     def test_settings(self):
         tree = self.tree()
@@ -304,6 +306,9 @@ class AgentCfg(Base):
         self.assertIn(b"[ww]", data)
         self.assertIn(b"engine=openai", data)
         self.assertIn(b"age_limit=120", data)
+        self.assertEqual(
+            tree.read(patch_agentcfg.RADIO_PATH),
+            asset_bytes(patch_agentcfg.RADIO_ASSET))
 
 
 class AgentBoot(Base):
@@ -316,6 +321,8 @@ class AgentBoot(Base):
             self.assertEqual(tree.mode(path), 0o755)
         state, hashes = patch_agentboot.detect(tree)
         self.assertEqual(state, "on")
+        self.assertIn("S97micro_player", hashes)
+        self.assertIn("S98micro_ui", hashes)
         self.assertIn("S99micro_agent", hashes)
 
     def test_remove(self):
@@ -348,7 +355,10 @@ class MPLibs(Base):
         self.assertEqual(patch_mp_libs.detect(tree)[0], "off")
         patch_mp_libs.apply(tree)
         base = patch_mp_libs.TARGET
-        for package in ("micro_hal", "micro_tts", "micro_asr"):
+        for package in ("micro_hal", "micro_tts", "micro_asr",
+                        "micro_server", "micro_ww", "micro_ui",
+                        "micro_agent", "micro_llm", "micro_radio",
+                        "micro_player"):
             self.assertEqual(
                 tree.read(base + "/" + package + "/__init__.py"),
                 asset_bytes("micro_p_libs/" + package + "/__init__.py"))
@@ -363,6 +373,12 @@ class MPLibs(Base):
         self.assertEqual(tree.mode(token), 0o755)
         self.assertTrue(tree.exists(base + "/README.md"))
         self.assertFalse(tree.exists(base + "/SHA256SUMS"))
+        self.assertFalse(tree.exists(
+            base + "/micro_ww/recordings/mics_test.raw"))
+        self.assertTrue(tree.exists(
+            base + "/micro_ui/bins/libc_spectrum.so"))
+        self.assertTrue(tree.exists(
+            base + "/micro_player/bins/libc_aac.so"))
         state, hashes = patch_mp_libs.detect(tree)
         self.assertEqual(state, "on")
         self.assertIn("micro_hal/bins/libc_mic.so", hashes)

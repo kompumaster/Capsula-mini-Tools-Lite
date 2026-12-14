@@ -1,0 +1,6 @@
+# micro_radio: список m3u-источников.
+# Одна ссылка на плейлист в строке. Строки с # - комментарии.
+# Из каждого m3u берутся ссылки на потоки и названия станций.
+
+https://sectorradio.com/sector.m3u
+http://radio.pervii.com/top_radio_russian.m3u

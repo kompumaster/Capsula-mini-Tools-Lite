@@ -1,5 +1,5 @@
 """Настройки своего агента: `.env` (шаблон `example.env`), системный
-промпт и `a_settings.ini` в `/home`.
+промпт, `a_settings.ini` и `radio.txt` в `/home`.
 
 `/home` - симлинк на `/data/permanent/home`, поэтому в образе пути
 начинаются с `permanent/home`.
@@ -37,11 +37,14 @@ PROMPT_PATH = "permanent/home/system.txt"
 PROMPT_ASSET = "config/system.txt"
 SETTINGS_PATH = "permanent/home/a_settings.ini"
 SETTINGS_ASSET = "config/a_settings.ini"
+RADIO_PATH = "permanent/home/radio.txt"
+RADIO_ASSET = "config/radio.txt"
 
 FILES = (
     (ENV_PATH, ENV_ASSET, 0o600),
     (PROMPT_PATH, PROMPT_ASSET, 0o644),
     (SETTINGS_PATH, SETTINGS_ASSET, 0o644),
+    (RADIO_PATH, RADIO_ASSET, 0o644),
 )
 
 
