@@ -10,6 +10,16 @@
 
 BLACK = (0, 0, 0)
 
+# Запасная палитра для тестов и ошибок конфигурации.
+SPECTRUM_PALETTE = (
+    (0, 60, 255),
+    (0, 120, 255),
+    (0, 190, 255),
+    (0, 255, 200),
+    (120, 255, 220),
+    (220, 255, 255),
+)
+
 
 def _clamp(value):
     value = int(value)
@@ -48,6 +58,84 @@ def add(first, second):
     second = _color(second)
     return tuple(_clamp(first[index] + second[index])
                  for index in range(3))
+
+
+def _rgb_to_hsv(color):
+    red, green, blue = _color(color)
+    r = red / 255.0
+    g = green / 255.0
+    b = blue / 255.0
+    high = max(r, g, b)
+    low = min(r, g, b)
+    value = high
+    delta = high - low
+    if high <= 0.0:
+        return 0.0, 0.0, 0.0
+    saturation = delta / high
+    if delta <= 0.0:
+        hue = 0.0
+    elif high == r:
+        hue = ((g - b) / delta) % 6.0
+    elif high == g:
+        hue = (b - r) / delta + 2.0
+    else:
+        hue = (r - g) / delta + 4.0
+    return (hue * 60.0) % 360.0, saturation, value
+
+
+def _hsv_to_rgb(hue, saturation, value):
+    hue = float(hue) % 360.0
+    saturation = max(0.0, min(1.0, float(saturation)))
+    value = max(0.0, min(1.0, float(value)))
+    chroma = value * saturation
+    sector = hue / 60.0
+    x = chroma * (1.0 - abs(sector % 2.0 - 1.0))
+    if sector < 1.0:
+        red, green, blue = chroma, x, 0.0
+    elif sector < 2.0:
+        red, green, blue = x, chroma, 0.0
+    elif sector < 3.0:
+        red, green, blue = 0.0, chroma, x
+    elif sector < 4.0:
+        red, green, blue = 0.0, x, chroma
+    elif sector < 5.0:
+        red, green, blue = x, 0.0, chroma
+    else:
+        red, green, blue = chroma, 0.0, x
+    light = value - chroma
+    return (
+        _clamp((red + light) * 255.0 + 0.5),
+        _clamp((green + light) * 255.0 + 0.5),
+        _clamp((blue + light) * 255.0 + 0.5),
+    )
+
+
+def _toward_red(base, amount):
+    """Сдвинуть цвет к красному по HSV: hue к 0/360, S и V к максимуму."""
+    amount = _clamp(amount)
+    if amount <= 0:
+        return _color(base)
+    if amount >= 255:
+        return (255, 0, 0)
+    hue, saturation, value = _rgb_to_hsv(base)
+    t = amount / 255.0
+    if hue <= 180.0:
+        hue = hue * (1.0 - t)
+    else:
+        hue = (hue + (360.0 - hue) * t) % 360.0
+    saturation = saturation + (1.0 - saturation) * t
+    value = value + (1.0 - value) * t
+    return _hsv_to_rgb(hue, saturation, value)
+
+
+def heat_color(base, level):
+    """Уровень полосы 0…255: до середины яркость, дальше переход в красный."""
+    color = _color(base)
+    value = _clamp(level)
+    if value <= 127:
+        return scale(color, value * 255 // 127)
+    amount = (value - 128) * 255 // 127
+    return _toward_red(color, amount)
 
 
 def falloff(distance):
@@ -286,8 +374,57 @@ EFFECTS = {
 }
 
 
-def frame(effect, pixels, phase, config):
-    """Собрать кадр эффекта; неизвестный эффект - ValueError."""
+def spectrum(pixels, bands, config):
+    """Две симметричные половины: 6 полос на 12 пикселей.
+
+    Бас - в пикселях 0 и `pixels-1`, верх - в центре. `bands` может
+    быть короче половины: недостающие полосы считаются нулевыми.
+    `None` даёт полностью тёмное кольцо. `offset` поворачивает пары,
+    если разрыв кольца физически в другом месте.
+    """
+    pixels = int(pixels)
+    if pixels <= 0:
+        return []
+    half = pixels // 2
+    if half == 0:
+        return [BLACK] * pixels
+
+    palette = config.get("palette") or SPECTRUM_PALETTE
+    palette = tuple(palette)
+    if not palette:
+        palette = SPECTRUM_PALETTE
+    if len(palette) < half:
+        palette = palette + (palette[-1],) * (half - len(palette))
+
+    if bands is None:
+        levels = ()
+    else:
+        levels = tuple(int(value) for value in bands)
+    offset = int(config.get("offset", 0)) % half
+
+    heat = bool(config.get("heat"))
+    colors = [BLACK] * pixels
+    for index in range(half):
+        level = levels[index] if index < len(levels) else 0
+        base = _color(palette[index])
+        if heat:
+            color = heat_color(base, level)
+        else:
+            color = scale(base, _clamp(level))
+        left = (index + offset) % half
+        colors[left] = color
+        colors[pixels - 1 - left] = color
+    return colors
+
+
+def frame(effect, pixels, phase, config, data=None):
+    """Собрать кадр эффекта; неизвестный эффект - ValueError.
+
+    `data` нужен только спектру: шесть полос 0…255. Остальные
+    эффекты его игнорируют.
+    """
+    if effect == "spectrum":
+        return spectrum(pixels, data, config)
     try:
         function = EFFECTS[effect]
     except KeyError:

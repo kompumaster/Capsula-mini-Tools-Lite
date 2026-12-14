@@ -20,6 +20,14 @@ BT_MODE = "bt_mode"
 BT_OFF = "bt_off"
 ERROR = "error"
 ERROR_CLEARED = "error_cleared"
+RADIO_ANNOUNCE = "radio_announce"
+RADIO_PREPARING = "radio_preparing"
+RADIO_READY = "radio_ready"
+RADIO_STARTED = "radio_started"
+RADIO_STOPPED = "radio_stopped"
+RADIO_FAILED = "radio_failed"
+RADIO_NOT_FOUND = "radio_not_found"
+RADIO_INFO = "radio_info"
 
 
 class Event:

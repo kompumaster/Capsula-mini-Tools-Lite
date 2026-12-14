@@ -89,7 +89,9 @@ class Display:
     def date(self, month, day):
         month = _int(month, "month", 1, 12)
         day = _int(day, "day", 1, 31)
-        return self.text("%02d%02d" % (month, day))
+        # ДД.ММ с одной нижней точкой, чтобы не путать с временем ЧЧ:ММ.
+        return self.text("%02d%02d" % (day, month),
+                         colon=(False, True))
 
     def volume(self, percent):
         percent = _int(percent, "percent", 0, 100)

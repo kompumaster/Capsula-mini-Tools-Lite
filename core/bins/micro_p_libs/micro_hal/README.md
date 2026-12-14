@@ -1,62 +1,67 @@
-# micro_hal: оборудование капсулы из MicroPython
+# micro_hal: оборудование колонки из MicroPython
 
-Пакет для `/usr/bin/micropython` на колонке. Доступ к кольцу, дисплею,
-кнопкам, микрофонам, динамику, громкости, датчику света, NTP, Bluetooth,
-Wi-Fi и ODAS.
+`micro_hal` даёт доступ к железу VK Капсулы Мини из MicroPython:
+кольцо, дисплей, кнопки, микрофоны, динамик, громкость, датчик света,
+NTP, Bluetooth, Wi-Fi и ODAS.
 
-Состояние: готовы `hal_common`, `hal_pulse` (сокет Pulse), дисплей
-(`hal_display`/`lib_display`, sysfs + C-транспорт), кольцо
-(`hal_ring`/`lib_ring`), кнопки
-(`hal_keys`/`lib_keys`), датчик света (`hal_light`), NTP (`lib_ntp`),
-громкость (`hal_volume`/`lib_volume`), микрофоны
-(`hal_mic`/`lib_mic`), ODAS (`hal_odas`/`lib_odas`), динамик
-(`hal_speaker`/`lib_speaker`), Bluetooth (`hal_bt`/`lib_bt`) и Wi-Fi
-(`hal_wifi`/`lib_wifi`); плюс точка доступа и портал
-(`examples/ap_portal.py`).
+Версия 0.2.6.
+
+## Что умеет
+
+- **Дисплей:** часы, цифры, смайлы-сегменты, яркость, плавные
+  переходы и затухание точек.
+- **Кольцо:** 12 RGB-пикселей, яркость и 15 эффектов.
+- **Кнопки:** нажатия, клики, удержания, шаги и сочетания.
+- **Микрофоны:** запись, уровни, непрерывный поток и направление
+  звука через ODAS.
+- **Динамик:** тона, мелодии, WAV, PCM-поток и управление
+  воспроизведением.
+- **Громкость:** громкость Pulse, mute, шаг вверх/вниз.
+- **Датчик света:** освещённость в люксах.
+- **NTP:** выбор сервера, синхронизация времени и часовой пояс.
+- **Bluetooth:** включение, видимость, A2DP-звук, громкость телефона.
+- **Wi-Fi:** статус, скан, подключение с откатом, сохранённые сети.
+- **Точка доступа:** `hostapd`, `dnsmasq` и страница портала.
+
+## Связь с другими модулями
+
+`micro_hal` - нижний слой для остальных библиотек комплекта:
+
+- [`micro_ui`](../micro_ui/README.md) рисует дисплей и кольцо,
+  читает кнопки и датчик света;
+- [`micro_ww`](../micro_ww/README.md) и
+  [`micro_asr`](../micro_asr/README.md) работают с микрофоном;
+  `micro_asr` и `micro_ww` используют микрофон по очереди;
+- [`micro_tts`](../micro_tts/README.md) и
+  [`micro_player`](../micro_player/README.md) выводят звук через
+  динамик и `lib_speaker`;
+- [`micro_agent`](../micro_agent/README.md) управляет громкостью,
+  кнопками, Bluetooth, Wi-Fi, дисплеем и микрофоном.
 
 ## Два слоя
 
 - `hal_*` - только железо: sysfs, ioctl, `/dev/input`, команды Pulse.
-- `lib_*` - смысл: шрифты, раскладка, время, эффекты, комбинации.
+- `lib_*` - логика поверх железа: шрифты, раскладка, время, эффекты,
+  сочетания кнопок.
 
-`lib_*` может импортировать `hal_*`; обратное запрещено.
+`lib_*` может использовать `hal_*`; обратное зависимость запрещено.
 
-## Быстрый старт
+## Установка
 
-Файлы передаются через `ssh ... 'cat > ...'`:
+Патч `mplibs` кладёт пакет в `/home/microp/micro_hal/` вместе с
+библиотеками `bins/`:
 
-```sh
-# IP - адрес колонки в локальной сети
-ssh capsula@IP 'mkdir -p /home/microp/micro_hal/bins'
-for f in micro_hal/*.py; do
-    ssh capsula@IP \
-        "cat > /home/microp/micro_hal/$(basename $f)" < "$f"
-done
-ssh capsula@IP 'cat > /home/microp/micro_hal/bins/libc_ring.so' \
-    < micro_hal/bins/libc_ring.so
-ssh capsula@IP 'cat > /home/microp/micro_hal/bins/libc_display.so' \
-    < micro_hal/bins/libc_display.so
-ssh capsula@IP 'cat > /home/microp/micro_hal/bins/libc_mic.so' \
-    < micro_hal/bins/libc_mic.so
-ssh capsula@IP 'cat > /home/microp/micro_hal/bins/libc_speaker.so' \
-    < micro_hal/bins/libc_speaker.so
-```
+- `libc_display.so` - дисплей и плавные переходы;
+- `libc_ring.so` - буфер кольца;
+- `libc_mic.so` - захват микрофонов;
+- `libc_speaker.so` - генератор тонов.
 
-ODAS ставится отдельно: `odaslive` →
-`/data/overlay/upper/usr/bin/`, `libodas.so` → `/home/microp/`,
-конфиги → `/home/microp/odas/`.
+ODAS ставится отдельно: `odaslive` в
+`/data/overlay/upper/usr/bin/`, `libodas.so` в `/home/microp/`, конфиги
+в `/home/microp/odas/`.
 
-`libc_ring.so`, `libc_display.so`, `libc_mic.so` и
-`libc_speaker.so` входят в рабочий комплект и ставятся в `bins/`
-вместе с пакетом.
-
-Обёртка `/home/microp/mp`:
-
-```sh
-#!/bin/sh
-MICROPYPATH=/home/microp:/usr/lib/micropython \
-    exec /usr/bin/micropython "$@"
-```
+Для ручной установки можно скопировать каталог `micro_hal` целиком в
+`/home/microp/micro_hal` (так же, как делает патч `mplibs`).
 
 Проверка без записи в железо:
 
@@ -64,12 +69,43 @@ MICROPYPATH=/home/microp:/usr/lib/micropython \
 /home/microp/mp -c "from micro_hal import format_check; print('\n'.join(format_check()))"
 ```
 
-## Модули
+Если обёртки `mp` нет, путь добавляется вручную:
+
+```python
+import sys
+sys.path.append("/home/microp")
+from micro_hal import lib_display
+```
+
+## Важно: voice-agent
+
+Стоковый `voice-agent` владеет кольцом, дисплеем, кнопками и
+микрофоном. Пока он запущен, наша запись живёт недолго, а кнопки
+обрабатываются дважды.
+
+Перед работой с UI его останавливают:
+
+```sh
+/etc/init.d/S97voice-agent.sh stop
+```
+
+`hal_display` сам проверяет это при первом обращении и бросает
+`HalError`. Остановка `voice-agent` может оставить watchdog
+взведённым, и колонка перезагрузится без пинга; после работы его
+возвращают:
+
+```sh
+/etc/init.d/S97voice-agent.sh start
+```
+
+## Технические подробности
+
+### Устройства и модули
 
 | Устройство | Железо | Логика | Основные вызовы |
 |---|---|---|---|
 | Светодиодное кольцо | `hal_ring` | `lib_ring` | `fill`, `pixel`, `show` |
-| Дисплей/часы | `hal_display` | `lib_display` | `text`, `clock`, `transition`, `colon` |
+| Дисплей и часы | `hal_display` | `lib_display` | `text`, `clock`, `transition`, `colon` |
 | Кнопки | `hal_keys` | `lib_keys` | `poll`, `wait`, `pressed` |
 | Микрофоны | `hal_mic` | `lib_mic` | `hal_mic.Stream`, `MicStream`, `record`, `level` |
 | Динамик | `hal_speaker` | `lib_speaker` | `tone`, `melody`, `play`, `stop` |
@@ -80,10 +116,10 @@ MICROPYPATH=/home/microp:/usr/lib/micropython \
 | NTP | - | `lib_ntp` | `query`, `scan`, `sync` |
 | ODAS | `hal_odas` | `lib_odas` | `start`, `stop`, `tracks`, `pots`, `categories`, `separated` |
 
-Все модули железа готовы; точка доступа и портал - `examples/ap_portal.py`.
-Сокет Pulse общий для звука: его ищет `hal_pulse` (см. «Pulse»).
+Сокет Pulse общий для звука; его ищет `hal_pulse` (см. раздел
+«Pulse»).
 
-## Дисплей
+### Дисплей
 
 ```python
 from micro_hal import lib_display
@@ -111,23 +147,22 @@ hal_display.scale(50)              # проценты от текущего
 hal_display.probe()                # по одному каналу, с паузой
 ```
 
-`lib_display.frame("1234")` возвращает 30 физических значений без записи -
-удобно для тестов. `lib_display.raw_logical(values)` пишет кадр в
-стоковом порядке (как в JSON-анимациях).
+- `lib_display.frame("1234")` возвращает 30 физических значений без
+  записи в железо.
+- `lib_display.raw_logical(values)` пишет кадр в стоковом порядке,
+  как в JSON-анимациях.
+- `transition(old, new, fade_out=1.0, fade_in=1.0, steps=20)` плавно
+  меняет только различающиеся сегменты: старые гаснут, новые
+  загораются, общие остаются. `colon=None` сохраняет текущее
+  состояние точек, `True`/`False`/пара задаёт их.
+- `pulse(string, seconds=1.0, steps=20)` показывает кадр на полной
+  яркости и плавно гасит до нуля за `seconds`; в конце дисплей
+  погашен.
+- Запись `hal_display.raw/set/clear/scale` идёт одним ioctl через
+  `libc_display.so`; `get` читает sysfs. Без библиотеки `raw` даёт
+  `HalError`.
 
-`transition(old, new, fade_out=1.0, fade_in=1.0, steps=20)` плавно
-меняет только различающиеся сегменты: старые гаснут, новые
-загораются; общие остаются. `colon=None` сохраняет текущее состояние
-точек, `True`/`False`/пара задаёт их.
-
-`pulse(string, seconds=1.0, steps=20)` показывает кадр на полной
-яркости и плавно гасит до нуля за `seconds`; в конце дисплей погашен.
-
-Запись `hal_display.raw/set/clear/scale` идёт одним ioctl через
-`libc_display.so`; `get` читает sysfs. Библиотека ставится вместе с
-пакетом; без неё `raw` даёт `HalError`.
-
-## Яркость
+### Яркость дисплея
 
 ```python
 lib_display.brightness(60)                 # 0…100, запоминается
@@ -137,28 +172,23 @@ lib_display.get_gamma()                    # True/False
 lib_display.level()                        # значение сегмента 0…153
 
 lib_display.text("12:34")                  # применит текущую яркость
-lib_display.text("1234", value=100)        # явная яркость, без глобальной
+lib_display.text("1234", value=100)        # явная яркость
 ```
 
 - линейный режим: `153 * percent / 100`;
 - `gamma=True` - стоковая формула
   `round(255 * pow(percent*0.62862504/100 + 0.2514867, 4))`,
   при `percent = 0` - 0;
-- по умолчанию `100 %` → `153`;
+- по умолчанию `100 %` даёт `153`;
 - `text`, `clock`, `colon` используют глобальную яркость, `value=`
   перекрывает её;
 - `demo_stock` масштабирует кадры на текущую яркость
   (`scale=False` отключает).
 
-Плавные анимации (например, затухание цифр при смене минуты) -
-`libc_display.so`: дисплей пишет через C, sysfs остаётся для
-чтения (`get`) и диагностики; библиотека ставится вместе с пакетом.
+Шрифт, раскладка и порядок `clock-ledN` проверены на плате. Пример
+часов - `examples/display_clock.py`.
 
-Шрифт, раскладка и перестановка взяты из `voice-agent`; порядок
-`clock-ledN`, ориентация цифр и двоеточие проверены на плате.
-Пример часов - `examples/display_clock.py`.
-
-## Кольцо
+### Кольцо
 
 ```python
 from micro_hal import hal_ring
@@ -177,12 +207,12 @@ ring.close()
   стрелке;
 - цвета RGB, перестановка и яркость - в `hal_ring`;
 - `pixel`/`fill` меняют буфер, `show()` отправляет кадр;
-- `clear()` только гасит буфер, `off()` - гасит и отправляет;
+- `clear()` только гасит буфер, `off()` гасит и отправляет;
 - кадр лежит в C-буфере `libc_ring.so`; Python заполняет его через
   `ffi.as_bytearray`. Прямой Python-буфер в `ring_write` не работает
   (`EINVAL`).
 
-Эффекты - в `lib_ring`:
+Эффекты `lib_ring`:
 
 ```python
 from micro_hal import lib_ring
@@ -208,7 +238,7 @@ lib_ring.fire_flicker(ring)
 Примеры - `examples/ring_demo.py` и
 `examples/ring_running_lights.py`.
 
-## Кнопки
+### Кнопки
 
 ```python
 from micro_hal import hal_keys, lib_keys
@@ -236,7 +266,7 @@ combo 100 мс, step 150 мс; `combo_hold` по умолчанию равен `
 
 Пример - `examples/keys_demo.py`.
 
-## Датчик света
+### Датчик света
 
 ```python
 from micro_hal import hal_light
@@ -249,7 +279,7 @@ hal_light.lux()         # то же, что read()
 Драйвер BH1730FVC отдаёт готовые люксы; `clear_raw`/`ir_raw` -
 только диагностика. Кэша нет, ошибки - `HalError`.
 
-## NTP
+### NTP
 
 ```python
 from micro_hal import lib_ntp
@@ -268,7 +298,7 @@ lib_ntp.set_timezone("Europe/Moscow")  # root
 `date -u -s`, пояс +3 берётся из `/etc/localtime`. Лучший сервер
 запоминается до конца процесса.
 
-## ODAS
+### ODAS
 
 ```python
 from micro_hal import hal_odas, lib_odas
@@ -285,15 +315,14 @@ hal_odas.stop()
 
 `odaslive` - отдельный демон. При `start(verbose=True)` его вывод
 пишется в `/tmp/micro_hal_odas.<pid>.log`; без `verbose` - в
-`/dev/null`, чтобы не занимать RAM. Выходы:
-`tracks` - JSON на `9000`, `pots` - JSON на `9001`,
-`categories` - JSON на `9004`; `sss.separated`/`postfiltered` -
-PCM на `9002`/`9003` (через `lib_odas.AudioServer`). Занятый порт -
-`HalError` с номером порта, сокет при этом закрывается. Азимут: `0°` - спереди,
-`+90°` - справа, `−90°` - слева. Пример трекинга -
-`examples/odas_tracking.py`.
+`/dev/null`, чтобы не занимать RAM. Выходы: `tracks` - JSON на
+`9000`, `pots` - JSON на `9001`, `categories` - JSON на `9004`;
+`sss.separated`/`postfiltered` - PCM на `9002`/`9003` (через
+`lib_odas.AudioServer`). Занятый порт даёт `HalError` с номером порта,
+сокет при этом закрывается. Азимут: `0°` - спереди, `+90°` - справа,
+`-90°` - слева. Пример трекинга - `examples/odas_tracking.py`.
 
-## Pulse
+### Pulse
 
 `hal_pulse` находит сокет Pulse и подставляет `PULSE_SERVER` в
 команды `pactl`, `pacat`/`paplay` и `parec`; задавать переменную
@@ -307,13 +336,13 @@ hal_pulse.prefix()   # "PULSE_SERVER='…' " для shell-команд
 hal_pulse.forget()   # сбросить кэш поиска
 ```
 
-Порядок поиска: заданный `PULSE_SERVER` → `$XDG_RUNTIME_DIR/pulse/native`
-→ `/run/user/*/pulse/native` → самый свежий `/tmp/pulse-*/native`.
+Порядок поиска: заданный `PULSE_SERVER` -> `$XDG_RUNTIME_DIR/pulse/native`
+-> `/run/user/*/pulse/native` -> самый свежий `/tmp/pulse-*/native`.
 Найденный путь кэшируется и перепроверяется: исчез - ищем заново.
 В MicroPython переменная читается из `/proc/self/environ`, потому что
 `os.environ` там нет.
 
-## Громкость
+### Громкость
 
 ```python
 from micro_hal import hal_volume, lib_volume
@@ -333,7 +362,7 @@ volume.muted() / volume.mute() / volume.unmute()
 ALSA `TV-Set`. `PULSE_SERVER` подставляется автоматически
 (`hal_pulse`). Пример с кнопками - `examples/volume_demo.py`.
 
-## Динамик
+### Динамик
 
 ```python
 from micro_hal import lib_speaker
@@ -358,9 +387,9 @@ lib_speaker.playing()                          # PID или None
 lib_speaker.result()                           # код выхода или None
 ```
 
-`lib_speaker` - фасад для проекта: подтягивает `hal_pulse`,
-`hal_speaker`, `hal_volume`, `lib_volume` и `lib_wav`, поэтому
-достаточно импортировать только его.
+`lib_speaker` - фасад: подтягивает `hal_pulse`, `hal_speaker`,
+`hal_volume`, `lib_volume` и `lib_wav`, поэтому достаточно
+импортировать только его.
 
 Низкий уровень:
 
@@ -382,15 +411,15 @@ hal_speaker.stop()
   `paplay`, сырой поток - `pacat --raw`;
 - тон и мелодия генерируются в C (`libc_speaker.so`): 16 кГц, моно,
   `s16le`, Pulse ресемплирует; огибающая 10 мс на краях и на каждой
-  ноте - без щелчков;
-- без библиотеки работает Python-реализация (эталон для сверки),
-  но примерно в 20 раз медленнее;
-- громкость - отдельно, `lib_volume`; 100 % - максимум;
+  ноте убирает щелчки;
+- без библиотеки работает Python-реализация, но примерно в 20 раз
+  медленнее;
+- громкость - отдельно через `lib_volume`; 100 % - максимум;
 - `pacat`/`paplay` получают `PULSE_SERVER` от `hal_pulse`;
-- `pacat` стартует ~0,15 с, поэтому длительность чуть больше
+- `pacat` стартует около 0,15 с, поэтому длительность чуть больше
   номинала; `wait()` возвращается после конца;
 - `play_wav(wait=True)` блокируется до конца WAV любой длины
-  (`hal_speaker.wait(None)`), `wait=False` - не ждёт.
+  (`hal_speaker.wait(None)`), `wait=False` не ждёт.
 
 Поток PCM - `hal_speaker.Stream` (FIFO, память ограничена буфером):
 
@@ -405,7 +434,7 @@ with hal_speaker.Stream(rate=24000, channels=1) as out:
 - `open()` создаёт FIFO `/tmp/micro_hal_spk.<pid>.fifo` и запускает
   `pacat`, читающий из него; `write()` принимает `s16le` кратными
   2 байтам;
-- `close()` закрывает FIFO, ждёт слива (до 5 с) и убирает файл;
+- `close()` закрывает FIFO, ждёт слива до 5 с и убирает файл;
   `stop()` обрывает сразу;
 - пауза - `hal_speaker.pause()` / `resume()` / `paused()`:
   `pactl suspend-sink <sink>` (в pactl 16.1 нет
@@ -414,7 +443,7 @@ with hal_speaker.Stream(rate=24000, channels=1) as out:
 Пример - `examples/speaker_demo.py` (тоны, мелодия, пауза, `stop`);
 поток, PCM и файлы - `examples/speaker_stream_demo.py`.
 
-## Bluetooth
+### Bluetooth
 
 ```python
 from micro_hal import lib_bt
@@ -425,33 +454,31 @@ lib_bt.devices()         # сопряжённые и подключённые
 lib_bt.connect("AA:BB:CC:DD:EE:FF")
 lib_bt.forget("AA:BB:CC:DD:EE:FF")   # удалить сопряжение
 lib_bt.trust_paired()    # доверять всем сопряжённым (после нового)
-lib_bt.audio_start()     # звук телефона → master
+lib_bt.audio_start()     # звук телефона -> master
 lib_bt.mute(True)        # временно снять звук телефона
 lib_bt.volume(30)        # отдельная громкость телефона, 0…100
 lib_bt.disable()         # снять звук, скрыть, power off
 ```
 
-- по умолчанию Bluetooth **выключен**; `enable()` включает и делает
-  колонку видимой (`Discoverable`/`Pairable`), `disable()` -
-  наоборот;
+- по умолчанию Bluetooth выключен; `enable()` включает и делает
+  колонку видимой (`Discoverable`/`Pairable`), `disable()` - наоборот;
 - A2DP Sink поднимает Pulse (`module-bluez5-discover`): телефон
-  приходит **источником** `bluez_source.<MAC>.a2dp_source`, а на
-  динамик его выводит `module-loopback` на `master`;
-- агент сопряжения не нужен: **новое** сопряжение проходит без
-  агента, но BlueZ создаёт устройство с `Trusted=false`, и первое
-  подключение A2DP отклоняется (`Access denied`). После сопряжения
-  вызовите `connect(address)` (он сам ставит `Trusted`) или
-  `trust_paired()`;
-- `mute()` глушит только звук телефона и не рвёт A2DP - удобно на
-  время системного сообщения (`lib_speaker` играет в `master`);
+  приходит источником `bluez_source.<MAC>.a2dp_source`, а на динамик
+  его выводит `module-loopback` на `master`;
+- агент сопряжения не нужен: новое сопряжение проходит без агента,
+  но BlueZ создаёт устройство с `Trusted=false`, и первое подключение
+  A2DP отклоняется (`Access denied`). После сопряжения вызовите
+  `connect(address)` (он сам ставит `Trusted`) или `trust_paired()`;
+- `mute()` глушит только звук телефона и не рвёт A2DP; удобно на
+  время системного сообщения, когда `lib_speaker` играет в `master`;
 - `volume()` - громкость телефона, отдельная от `master`;
 - телефонная книга (PBAP) не поднимается: `bluetoothd` запущен с
   `--plugin=a2dp,avrc`;
-- HFP (звонки) не поддерживается - нет `oFono`.
+- HFP (звонки) не поддерживается: нет `oFono`.
 
 Пример - `examples/bt_demo.py`.
 
-## Wi-Fi
+### Wi-Fi
 
 ```python
 from micro_hal import lib_wifi
@@ -467,41 +494,41 @@ lib_wifi.disconnect(allow=True)
 - управление - `wpa_cli` и `dhcpcd`; `iw`/`iwconfig` на плате нет;
 - тип защиты берётся из флагов скана: открытая (`NONE`),
   WPA/WPA2 (`WPA-PSK`), WPA3 (`SAE`); переходный WPA2+WPA3 - через
-  `WPA-PSK`; `EAP`/`802.1X` и `WEP` - `HalError`;
+  `WPA-PSK`; `EAP`/`802.1X` и `WEP` дают `HalError`;
 - `hidden=True` включает `scan_ssid=1` (иначе скрытый SSID не
   находится); тип защиты для скрытой сети задаётся явно:
   `connect(..., hidden=True, key_mgmt="SAE")`;
 - если SSID нет в кэше скана, `connect()` делает один свежий скан
   (3 с); если радио занято (`FAIL-BUSY`), перечитывает кэш;
-- `connect()` **до** переключения запускает сторож
+- `connect()` до переключения запускает сторож
   (`/tmp/micro_hal_wifi_guard.sh`): если новая сеть не поднимется за
-  `timeout` (60 с), он вернёт прежнюю; `save_config` - только после
-  успеха;
+  `timeout` (60 с), он вернёт прежнюю; `save_config` ставится только
+  после успеха;
 - при откате `guard_ok()` ставится только когда поднялась именно
-  прежняя сеть (`status().id`/`ssid` + `COMPLETED`), а не любой
+  прежняя сеть (`status().id`/`ssid` и `COMPLETED`), а не любой
   `COMPLETED`;
 - `connect()` берёт `lock("wifi")` на всё переключение: второй процесс
-  получает `HalError("ресурс wifi занят…")`; у сторожа есть токен, так
-  что сторож прошлого подключения не откатит новый сеанс;
+  получает `HalError("ресурс wifi занят…")`; у сторожа есть токен,
+  поэтому сторож прошлого подключения не откатит новый сеанс;
 - повторный `connect()` к уже настроенной сети (но не `COMPLETED`)
   делает `reconnect` без новой записи; результат содержит
-  `saved: True/False` (`False` - конфиг не сохранился, сеть работает);
-- `forget()`/`disconnect()` берут тот же замок;
-- текущую сеть библиотека не трогает, `forget()` её запрещает;
+  `saved: True/False` (`False` означает, что конфиг не сохранился, но
+  сеть работает);
+- `forget()` и `disconnect()` берут тот же замок;
+- текущую сеть библиотека не трогает; `forget()` её запрещает;
 - `disconnect()` без `allow=True` бросает `HalError`;
-- проверено на железе: подключение к выдуманной сети → обрыв 13,9 с
-  → откат вернул прежнюю сеть и адрес, конфиг не изменился;
-- точка доступа и captive portal - `examples/ap_portal.py`:
-  `hostapd` на `p2p0`, `dnsmasq` с DHCP, страница на `10.0.0.1:80`;
-  `/stopap` сначала отдаёт страницу, затем гасит AP (иначе ответ
-  теряется вместе с адресом);
+- подключение к выдуманной сети проверено на железе: обрыв через
+  13,9 с, откат вернул прежнюю сеть и адрес, конфиг не изменился;
+- точка доступа и портал - `examples/ap_portal.py`: `hostapd` на
+  `p2p0`, `dnsmasq` с DHCP, страница на `10.0.0.1:80`; `/stopap`
+  сначала отдаёт страницу, затем гасит AP;
 - `start_ap()` проверяет коды `hostapd`/`ip`/`dnsmasq` и возвращает
   текст ошибок; `_ap_running()` требует оба процесса и адрес
-  `10.0.0.1` - портал показывает проблему на странице.
+  `10.0.0.1`.
 
 Пример - `examples/wifi_demo.py`.
 
-## Микрофоны
+### Микрофоны
 
 ```python
 from micro_hal import hal_mic, lib_mic
@@ -516,7 +543,7 @@ lib_mic.levels(data)         # по каналам
 lib_mic.mono(data)           # s16le моно
 ```
 
-`mics` - 4 канала / 16 кГц / s16le. Внутри `parec` запускается с
+`mics` - 4 канала, 16 кГц, s16le. Внутри `parec` запускается с
 `--no-remap`: без него Pulse отдаёт нули. Запись идёт фоновым
 процессом, PID хранится в `/tmp/micro_hal_mic.<pid>.pid`.
 
@@ -525,12 +552,12 @@ lib_mic.mono(data)           # s16le моно
 по окну 20 мс, `mic_mono`, `mic_stats`.
 
 - `channels=4` - сырьё `aux0…aux3` (эквивалент `parec --no-remap`);
-- `channels=1` - Pulse сводит 4 → 1 (среднее, как
+- `channels=1` - Pulse сводит 4 в 1 (среднее, как
   `pulse:mics/16000/1` у стока);
 - `settle_ms` отбрасывает оседание постоянной составляющей после
   старта (около секунды); уровни считаются по переменной части.
 
-`parec --channels=1 --no-remap` - это **только `aux0`**, не микс.
+`parec --channels=1 --no-remap` - это только `aux0`, не микс.
 
 Непрерывный поток:
 
@@ -546,16 +573,16 @@ for chunk in mic.chunks():
 mic.close()
 ```
 
-`read()` отдаёт моно-кусок (20 мс), кольцо хранит последние
-`ring_seconds`, `snapshot()` - пре-ролл. VAD, тишины и границ фраз
-здесь нет - это дело вызывающего.
+`read()` отдаёт моно-кусок 20 мс, кольцо хранит последние
+`ring_seconds`, `snapshot()` возвращает пре-ролл. VAD, тишины и
+границ фраз здесь нет: это дело вызывающего кода.
 
 В C счётчик кадров 64-битный, наружу отдаётся `int` с насыщением
-(`INT32_MAX`): после очень долгого захвата `frames()` не уходит в
+(`INT32_MAX`), поэтому после долгого захвата `frames()` не уходит в
 минус.
 
-Долгие записи в файлы на колонке не храним: ~100 МБ RAM и ~70 МБ
-раздела, `record()` - только короткая отладка.
+Долгие записи в файлы на колонке не хранятся: около 100 МБ RAM и
+70 МБ раздела; `record()` - только короткая отладка.
 
 Пример - `examples/mic_demo.py`: полоска dBFS каждые 200 мс,
 аргументы «каналы» и «секунды», по выходу сводка и размер кольца.
@@ -567,7 +594,7 @@ from micro_hal import hal_odas, lib_mic
 
 lib_mic.open_odas()          # слушать все выходы до запуска
 hal_odas.start()
-lib_mic.wait_ready(5.0)      # первые кадры ~ через 2,2 с
+lib_mic.wait_ready(5.0)      # первые кадры примерно через 2,2 с
 lib_mic.direction()          # {"azimuth", "elevation", "activity", "id"}
 lib_mic.tracks()             # список треков
 lib_mic.close_odas()
@@ -575,7 +602,7 @@ hal_odas.stop()
 ```
 
 Набор выходов фиксируется при открытии: если ODAS уже открыт без
-SSS, а нужен SSS (или наоборот), будет `HalError` - сначала
+SSS, а нужен SSS (или наоборот), будет `HalError`; сначала
 `close_odas()`.
 
 Разделение (SSS):
@@ -590,7 +617,7 @@ index = server.pick(lib_mic.tracks())   # канал активного исто
 data = server.channel(index)            # PCM одного источника
 ```
 
-## `hal_common`
+### hal_common
 
 | Функция | Что делает |
 |---|---|
@@ -612,7 +639,7 @@ data = server.channel(index)            # PCM одного источника
 Ресурсы с одним владельцем: `display`, `ring`, `keys`, `mic`
 (файловая запись), `odas`. Замок берётся при открытии и снимается
 в `close()`/`stop()`/`forget()`, а также при ошибке инициализации;
-второй процесс получает
+второй процесс получает сообщение
 `HalError("ресурс … занят процессом N")`. Потоковые микрофоны
 (`MicStream`) и воспроизведение делятся через Pulse.
 
@@ -630,53 +657,15 @@ data = server.channel(index)            # PCM одного источника
 Пути и константы: `DEV_TOP_LEDS`, `DEV_INPUT`, `SYSFS_LEDS`,
 `SYSFS_LIGHT`, `VA_INIT`, `MIC_BINS`, `SPK_BINS`, `CAPTURE`.
 
-## Конфликт с voice-agent
+## Для разработчиков
 
-`voice-agent` владеет кольцом, дисплеем, кнопками и звуком. Пока он
-запущен, наша запись живёт недолго, а кнопки обрабатываются дважды.
-
-Перед работой с UI:
-
-```sh
-/etc/init.d/S97voice-agent.sh stop
-```
-
-`hal_display` сам проверяет это при первом обращении и бросает
-`HalError`. `stop_va()` вызывается только явно.
-
-Остановка VA может оставить watchdog взведённым
-(`watchdog0: watchdog did not stop!`), и плата перезагрузится без
-пинга. После тестов сразу возвращайте VA:
-
-```sh
-/etc/init.d/S97voice-agent.sh start
-```
-
-## Установка
-
-`/data/permanent` переживает factory reset; overlay - нет.
-
-Без обёртки `mp`:
-
-```python
-import sys
-sys.path.append("/home/microp")
-from micro_hal import lib_display
-```
-
-## Правила для новых модулей
-
-- `hal_<устройство>.py` - железо, `lib_<устройство>.py` - логика;
+- `hal_<устройство>.py` отвечает за железо, `lib_<устройство>.py` - за
+  логику;
 - при импорте ничего не открывать и не писать;
-- `ffi` и прочие системные библиотеки импортировать внутри функции;
-- ошибки - `HalError`, тексты по-русски;
-- общие проверки - из `hal_common`;
-- чистую логику тестировать на хосте, без платы.
-
-## Тесты
-
-Тесты идут на CPython, без платы и без настоящего Pulse - 697 штук.
-На колонке пакет разворачивается в `/home/microp/micro_hal`.
+- `ffi` и системные библиотеки импортировать внутри функции;
+- ошибки - `HalError`, тексты на русском;
+- общие проверки брать из `hal_common`;
+- чистую логику держать отдельно от железа.
 
 ## Благодарности
 
@@ -685,4 +674,4 @@ from micro_hal import lib_display
 - [WS2812FX](https://github.com/kitesurfer1404/WS2812FX) - идеи
   эффектов для светодиодного кольца.
 
-Ссылки - справочные; код библиотек в проект не копируется.
+Ссылки справочные; код библиотек в проект не копируется.

@@ -18,8 +18,8 @@ DEFAULT_RING_BRIGHTNESS = 30
 DEFAULT_GLOBAL_BRIGHTNESS = 100
 
 MODES = (
-    "base", "bt_mode", "netlost", "apmode", "muted",
-    "wake", "asr", "think", "speak", "error",
+    "base", "bt_mode", "netlost", "apmode", "muted", "music",
+    "wake", "asr", "think", "search", "speak", "error",
 )
 
 

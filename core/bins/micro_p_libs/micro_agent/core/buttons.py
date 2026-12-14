@@ -14,6 +14,10 @@ BT_TOGGLE = "bt_toggle"
 BT_NEXT = "bt_next"
 BT_PREV = "bt_prev"
 MIC_TOGGLE = "mic_toggle"
+RADIO_TOGGLE = "radio_toggle"
+RADIO_NEXT = "radio_next"
+RADIO_POWER = "radio_power"
+CANCEL = "cancel"
 
 
 class ButtonRouter:
@@ -33,6 +37,7 @@ class ButtonRouter:
         playing = bool(context.get("tts_playing"))
         bt_audio = bool(context.get("bt_audio"))
         muted = bool(context.get("muted"))
+        radio_active = bool(context.get("radio_active"))
         actions = []
         for event in events or ():
             if not event:
@@ -51,7 +56,15 @@ class ButtonRouter:
                 continue
             if name == "circle":
                 if action == "click" and not muted:
-                    actions.append((LISTEN,))
+                    count = event[2] if len(event) > 2 else 1
+                    state = context.get("state")
+                    if state in ("wake", "asr"):
+                        if count in (1, 2):
+                            actions.append((CANCEL,))
+                    elif count == 1:
+                        actions.append((LISTEN,))
+                    elif count == 2:
+                        actions.append((RADIO_POWER,))
                 continue
             if name == "play":
                 if action != "click" or muted:
@@ -60,11 +73,16 @@ class ButtonRouter:
                     actions.append((TTS_TOGGLE,))
                 elif bt_audio:
                     actions.append((BT_TOGGLE,))
+                elif radio_active:
+                    actions.append((RADIO_TOGGLE,))
                 continue
             if name == "circle+vol+" or name == "circle+vol-":
-                if action != "combo_hold" or muted or not bt_audio:
+                if action != "combo_hold" or muted:
                     continue
-                actions.append(
-                    (BT_NEXT if name == "circle+vol+" else BT_PREV,))
+                if bt_audio:
+                    actions.append(
+                        (BT_NEXT if name == "circle+vol+" else BT_PREV,))
+                elif name == "circle+vol+" and radio_active:
+                    actions.append((RADIO_NEXT,))
                 continue
         return actions

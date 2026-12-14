@@ -1,194 +1,129 @@
-# micro_p_libs - комплекты для колонки
+# micro_p_libs: библиотеки MicroPython для колонки
 
-Снимок на 16.11.2026. Пакеты для MicroPython, которые Lite кладёт на
-плату.
+Комплект из 10 библиотек для MicroPython на VK Капсуле Мини. Патч
+`mplibs` кладёт их в `/home/microp`, после чего на колонке работают
+голосовой помощник, радио и плеер, дисплей и кольцо, управление
+железом.
 
-| Пакет | Версия | Файлов | Размер | Что внутри |
-|---|---|---:|---:|---|
-| `micro_hal` | 0.2.6 | 41 | 644 КБ | 24 модуля, `examples/` (12), `bins/` - 4 `.so` |
-| `micro_tts` | 0.4.0 | 38 | 464 КБ | пакет, `bins/` (edge_token, `libc_edge.so`, `libc_mp3.so`), `examples/` |
-| `micro_asr` | 0.2.1 | 28 | 220 КБ | пакет, `bins/libc_mp3.so`, `examples/` |
-| `micro_server` | 0.1.0 | 20 | 100 КБ | пакет, `web/`, `pages/`, `api/`, `examples/` |
-| `micro_ww` | 0.1.1 | 36 | 1072 КБ | пакет, `bins/libc_ww.so`, `models/` (9 моделей) |
-| `micro_ui` | 0.2.30 | 12 | 92 КБ | пакет, README |
-| `micro_agent` | 0.1.27 | 32 | 212 КБ | пакет, `modules/`, `commands/`, `core/`, README |
-| `micro_llm` | 0.1.4 | 18 | 120 КБ | пакет, `engine/`, `engines/` (deepseek, fake, openai), `net/` (http, sse), README |
+## Что умеет комплект
 
-Всего 225 файлов, 2,9 МБ. Тесты, `docs/`, `csrc/`, `repo/` и `_tmp/`
-в комплект не входят.
+- **Голосовой помощник.** Локальная фраза-активация, распознавание
+  речи, ответы через LLM и озвучка.
+- **Радио и музыка.** Каталог станций из m3u, поиск, последняя
+  станция, исключение станций, плеер отдельным процессом.
+- **Дисплей и кольцо.** Часы, дата, смайлы, яркость, спектр музыки.
+- **Железо.** Дисплей, кольцо, кнопки, датчик света, микрофоны, звук,
+  Bluetooth и Wi-Fi.
+- **Портал.** Небольшая веб-страница состояния и JSON `/api/status`.
 
-## micro_hal - HAL колонки
+## Состав
 
-```text
-micro_hal/                  пакет MicroPython (24 модуля)
-micro_hal/examples/         примеры (12 файлов)
-micro_hal/bins/             C-библиотеки: display, ring, mic, speaker
-```
+| Пакет | Версия | Что делает |
+|---|---:|---|
+| [`micro_hal`](micro_hal/README.md) | 0.2.6 | доступ к железу: дисплей, кольцо, кнопки, свет, NTP, громкость, микрофоны, динамик, Bluetooth, Wi-Fi |
+| [`micro_ww`](micro_ww/README.md) | 0.1.1 | локальное распознавание ключевой фразы без сети |
+| [`micro_asr`](micro_asr/README.md) | 0.2.2 | распознавание речи через Yandex SpeechKit, запись с микрофона и отмена записи |
+| [`micro_tts`](micro_tts/README.md) | 0.4.0 | синтез речи (Edge TTS), MP3-плеер и кэш |
+| [`micro_llm`](micro_llm/README.md) | 0.1.4 | ответы через DeepSeek, OpenAI-совместимый сервис или `fake` |
+| [`micro_ui`](micro_ui/README.md) | 0.4.1 | отдельный процесс дисплея и кольца: часы, смайлы, оверлеи, спектр музыки |
+| [`micro_radio`](micro_radio/README.md) | 0.9.3 | каталог станций, поиск, выбор, исключение и недоступность станций |
+| [`micro_player`](micro_player/README.md) | 0.17.1 | отдельный процесс плеера: потоки по URL, файлы, HLS, метаданные трека |
+| [`micro_agent`](micro_agent/README.md) | 0.1.52 | помощник: связывает ключевое слово, вопрос, ответ, радио, кнопки и настройки |
+| [`micro_server`](micro_server/README.md) | 0.1.0 | веб-страница состояния и JSON `/api/status` на `:8080` |
 
-Подробнее - `micro_hal/README.md`.
+## Что где применяется
 
-## micro_tts - синтез речи
+### Помощник и радио
 
-```text
-micro_tts/                  пакет MicroPython
-micro_tts/bins/             edge_token, libc_edge.so, libc_mp3.so
-micro_tts/engines/          edge, edge_drm, fake, mp3, yandexv1
-micro_tts/net/              websocket, http
-micro_tts/player/, cache/, text/, engine/
-micro_tts/examples/         say_fake.py
-```
+[micro_agent](micro_agent/README.md) слушает ключевое слово, передаёт
+вопрос в `micro_asr`, получает ответ через `micro_llm`, озвучивает
+через `micro_tts` и управляет дисплеем через `micro_ui`.
 
-Подробнее - `micro_tts/README.md`.
+Радио работает так:
 
-## micro_asr - распознавание речи
+- `micro_radio` читает список m3u-источников из `/home/radio.txt`,
+  ищет и выбирает станции;
+- `micro_player` открывает поток и воспроизводит его отдельным
+  процессом на `127.0.0.1:8767`;
+- агент общается с плеером по UDP и говорит команды вроде «включи
+  радио», «какое радио играет» и «какой трек играет».
 
-```text
-micro_asr/                  пакет MicroPython
-micro_asr/bins/libc_mp3.so  MP3-декодер
-micro_asr/engines/          fake, yandexv1
-micro_asr/sources/          память, файл, микрофон
-micro_asr/net/              HTTP/TLS
-micro_asr/examples/         5 примеров
-```
+### Дисплей и кольцо
 
-Подробнее - `micro_asr/README.md`.
+[micro_ui](micro_ui/README.md) работает отдельным процессом на
+`127.0.0.1:8766`. Он показывает часы, дату `ДД.ММ`, смайлы, громкость
+и спектр музыки на кольце. Яркость дисплея и кольца можно менять
+отдельно или общей командой.
 
-## micro_server - веб-портал
+### Железо
 
-```text
-micro_server/               пакет MicroPython
-micro_server/web/           HTML, css/style.css, js/app.js, js/test.js
-micro_server/pages/, api/   страницы и JSON `/api/status`
-micro_server/examples/      test_server.py
-```
+[micro_hal](micro_hal/README.md) - общий слой для работы с железом.
+Внутри два вида модулей: `hal_*` отвечают за само железо, `lib_*` - за
+логику поверх него. Остальные пакеты используют `micro_hal`, а не
+обращаются к устройствам напрямую.
 
-Страница состояния на порту `8080`, JSON `/api/status`; текущие
-настройки - `settings.json` рядом с пакетом.
+## Запуск на колонке
 
-Подробнее - `micro_server/README.md`.
+Патч `agentboot` ставит три init-скрипта в активный системный раздел:
 
-## micro_ww - ключевое слово
+- `S97micro_player.sh` - запускает плеер (`micro_player/service.py`);
+- `S98micro_ui.sh` - запускает дисплей и кольцо
+  (`micro_ui/main.py`);
+- `S99micro_agent.sh` - запускает помощника (`micro_agent/agent.py`).
 
-```text
-micro_ww/                   пакет MicroPython
-micro_ww/bins/libc_ww.so    C-рантайм: TFLite Micro + microfrontend
-micro_ww/models/            манифесты и .tflite (9 моделей)
-```
+Скрипты работают в режиме supervisor: если сервис неожиданно
+завершился, он перезапускается с паузой от 1 до 60 секунд. Для каждого
+сервиса есть отдельный процесс ротации логов.
 
-Локальный детектор microWakeWord: 16 кГц, моно, окна 20 мс, источник
-`mics` (как в `micro_asr`). В `models/` девять моделей: `hey_jarvis`,
-`jarvis`, `алиса`, `домовой`, `кузя`, `окей_валера`, `стив`, `умка`,
-`эй_железяка`; как сменить или добавить - в `micro_ww/README.md`. Без
-сети; микрофон - через `micro_hal`.
+Скрипты лежат в системном разделе, поэтому они видны как
+`/rom/etc/init.d/...` до подключения overlay. Их ставит патч
+`agentboot` в `/rom/etc/init.d` активного раздела `system_a` или
+`system_b`; копии в `/etc/init.d` нужны для ручного запуска и
+остановки.
 
-## micro_ui - дисплей и кольцо
+Порты для связи между процессами:
 
-```text
-micro_ui/                   пакет MicroPython
-micro_ui/README.md
-```
+- `127.0.0.1:8766` (UDP) - дисплей и кольцо;
+- `127.0.0.1:8767` (UDP) - плеер.
 
-Скрипт запуска `S98micro_ui.sh` лежит не в пакете, а в `core/bins/`.
-
-Отдельный процесс: владеет дисплеем и кольцом, принимает команды по
-UDP `127.0.0.1:8766` (`mode`, `face`, `overlay`, `bright`, `global`,
-`auto`, `sync`, `status`). `micro_hal` нужен для железа.
-
-Подробнее - `micro_ui/README.md`.
-
-## micro_agent - оркестратор
-
-```text
-micro_agent/                пакет MicroPython
-micro_agent/modules/        звук, речь, TTS, UI-клиент, сеть, AP, веб
-micro_agent/commands/       команды: bluetooth, volume, date, face, auto
-micro_agent/core/           события, цикл, машина состояний, кнопки
-micro_agent/adapters/       LLM-адаптер
-```
-
-Скрипт запуска `S99micro_agent.sh` лежит не в пакете, а в `core/bins/`;
-системный промпт - в `core/bins/config/system.txt`.
-
-Сценарий «WW → ASR → LLM → TTS», диалог без повторной фразы, кнопки,
-mute, автогромкость. Зависит от `micro_hal`, `micro_asr`, `micro_tts`,
-`micro_ww`, `micro_llm` и `micro_ui`.
-
-Подробнее - `micro_agent/README.md`.
-
-## micro_llm - клиент LLM
-
-```text
-micro_llm/                  пакет MicroPython
-micro_llm/engine/           интерфейс и реестр
-micro_llm/engines/          deepseek, fake, openai
-micro_llm/net/              http, sse
-```
-
-Ключи `OAI_LLM_API`, `OAI_LLM_URL`, `OAI_LLM_MODEL` - в `/home/.env`
-(движок `openai` по умолчанию). Без них LLM не отвечает - агент
-остаётся на эхо (`EchoAssistant`).
-
-Подробнее - `micro_llm/README.md`.
-
-## Куда класть на плате
-
-`/home` на колонке - симлинк на `/data/permanent/home`.
-Патч `mplibs` кладёт весь комплект в `/home/microp`:
-
-```text
-/home/microp/micro_hal/          <- пакет (py + examples)
-/home/microp/micro_tts/          <- пакет + bins
-/home/microp/micro_asr/          <- пакет + bins
-/home/microp/micro_server/       <- пакет + web
-/home/microp/micro_ww/           <- пакет + bins + models
-/home/microp/micro_ui/           <- пакет
-/home/microp/micro_agent/        <- пакет
-/home/microp/micro_llm/          <- пакет
-```
-
-У `micro_hal` библиотеки лежат в `bins/`, у `micro_tts`/`micro_asr` -
-тоже в `bins/`, у `micro_server` - `web/`, у `micro_ww` - `bins/` и
-`models/`; структура сохраняется.
-
-`/home/microp` уже входит в `MICROPYPATH`:
-переменная задаётся в `/etc/init.d/S90dropbear`, в самом `adbd`
-и в `/etc/profile.d/10-micropython.sh`.
-Отдельный `/home/micro_p_libs` не нужен, обёртка `mp` не требуется.
-
-## Автозапуск и конфиги
-
-Скрипты запуска - отдельные ассеты в `core/bins/`:
-`S98micro_ui.sh` и `S99micro_agent.sh`. В пакеты они не входят.
-Их ставит патч `agentboot` в нижний `/rom/etc/init.d` (`system_b`):
-`rcS` строит список `S??*` до overlay-монтирования, поэтому overlay
-не подходит.
-
-Шаблоны лежат в `core/bins/config/`: `example.env` (ключи, без значений),
-`system.txt` (промпт) и `a_settings.ini` (умолчания агента). Патч
-`agentcfg` кладёт их в `/home` как `.env`, `system.txt` и
-`a_settings.ini`, только если файлов нет. Ключи впишите в `example.env`
-до применения патча - они попадут в прошивку; можно и после, в
-`/home/.env` по SSH.
-
-## Что задаётся отдельно
+## Настройки и файлы в `/home`
 
 - `/home/.env` - ключи `YANDEX_API`, `OAI_LLM_API`, `OAI_LLM_URL`,
-  `OAI_LLM_MODEL`;
-- `/home/a_settings.ini` - настройки агента (шаблон в
-  `core/bins/config/a_settings.ini`, ставит патч `agentcfg`; если файла
-  нет, агент создаёт такой же из умолчаний). Значения: `[ww]` алиса
-  0.7/5, `[asr]` -55/0.13/1.5, `[tts]` yandexv1/jane,
-  `last_volume=35`, авто-яркость включена, `age_limit=120`;
-- `/home/system.txt` - системный промпт LLM (шаблон - в
-  `core/bins/config/system.txt`, ставит патч `agentcfg`);
-- `micro_tts` кеш - `/home/microp/tts_cache`, логи - `/home/microp/logs`.
+  `OAI_LLM_MODEL`.
+- `/home/system.txt` - системный промпт для LLM.
+- `/home/a_settings.ini` - настройки помощника: фраза-активация, ASR,
+  TTS, яркость, кнопки, радио и плеер.
+- `/home/radio.txt` - список m3u-источников радио.
+- `/home/radio_state.json` - последняя станция.
+- `/home/radio_unavailable.json` - станции, которые не запустились.
+- `/home/radio_excluded.json` - исключённые станции.
+- `/home/microp/logs/` - логи сервисов и их supervisor.
 
-## micro_ds
+Шаблоны `.env`, `system.txt`, `a_settings.ini` и `radio.txt` лежат в
+`core/bins/config/`. Патч `agentcfg` кладёт их в `/home` только если
+таких файлов ещё нет.
 
-Пакет `micro_ds` в комплект не входит: он живёт в проекте
-`micro_p_libs/micro_ds_apk/` и разворачивается отдельно (по желанию).
-Инструкция - `micro_p_libs/micro_ds_apk/micro_ds/README.md`.
-Токен на плате - `/home/.env` (`DSTOKEN=...`).
+## Куда ставится на плате
+
+`/home` на колонке - симлинк на `/data/permanent/home`. Патч `mplibs`
+кладёт комплект в `/home/microp`:
+
+```text
+/home/microp/micro_hal/          пакет + примеры + bins
+/home/microp/micro_tts/          пакет + bins
+/home/microp/micro_asr/          пакет + bins
+/home/microp/micro_server/       пакет + web
+/home/microp/micro_ww/           пакет + bins + models
+/home/microp/micro_ui/           пакет + bins
+/home/microp/micro_agent/        пакет
+/home/microp/micro_llm/          пакет
+/home/microp/micro_radio/        пакет
+/home/microp/micro_player/       пакет + bins
+```
+
+`/home/microp` уже входит в `MICROPYPATH`: переменная задаётся в
+`/etc/init.d/S90dropbear`, в самом `adbd` и в
+`/etc/profile.d/10-micropython.sh`.
 
 ## Установка вручную
 
@@ -196,7 +131,7 @@ micro_llm/net/              http, sse
 
 ```sh
 tar -cf - micro_hal micro_tts micro_asr micro_server micro_ww \
-    micro_ui micro_agent micro_llm SHA256SUMS \
+    micro_ui micro_agent micro_llm micro_radio micro_player \
     | ssh capsula@IP 'cd /home/microp && tar -xf - --overwrite'
 ```
 
@@ -206,20 +141,29 @@ tar -cf - micro_hal micro_tts micro_asr micro_server micro_ww \
 ssh capsula@IP \
     'chown -R root:root /home/microp/micro_hal /home/microp/micro_tts \
      /home/microp/micro_asr /home/microp/micro_server /home/microp/micro_ww \
-     /home/microp/micro_ui /home/microp/micro_agent /home/microp/micro_llm'
+     /home/microp/micro_ui /home/microp/micro_agent /home/microp/micro_llm \
+     /home/microp/micro_radio /home/microp/micro_player'
 ```
 
-Проверка:
+## Технические подробности
 
-```sh
-ssh capsula@IP \
-    'cd /home/microp && sha256sum -c SHA256SUMS'
-```
-
-## Важное
-
-- запись в NAND не выполняется: только файлы в `/home`;
-- если на плате запущены `voice-agent` или старые скрипты, они держат
-  `display`/`ring`/`keys`/`mic`/`odas` - их нужно остановить;
-- PoW у `micro_ds` без модуля прошивки работает через
-  `ffi` + `libkeccak23.so`; проверить: `pow.backend() == "c"`.
+- Комплект собран для MicroPython на AArch64 с glibc 2.33.
+- В пакетах с сишными библиотеками они лежат в `bins/`:
+  - `micro_hal` - 4 `.so`;
+  - `micro_tts` - `libc_edge.so`, `libc_mp3.so` и `edge_token`;
+  - `micro_asr` - `libc_mp3.so`;
+  - `micro_ui` - `libc_spectrum.so` и `spectrum_probe`;
+  - `micro_ww` - `libc_ww.so`;
+  - `micro_player` - `libc_player.so`, `libc_aac.so`, `libc_ogg.so`,
+    `libc_opus.so`, `libc_flac.so`.
+- `micro_ww` содержит девять моделей ключевых слов:
+  `hey_jarvis`, `jarvis`, `алиса`, `домовой`, `кузя`, `окей_валера`,
+  `стив`, `умка`, `эй_железяка`.
+- Пакет `micro_ds` в комплект не входит и ставится отдельно.
+- `micro_agent` и `micro_player` требуют примерно 32 МБ кучи
+  MicroPython, `micro_ui` - 16 МБ; это задают init-скрипты через
+  `-X heapsize=...`.
+- Если на колонке запущены `voice-agent` или старые сервисы, они могут
+  занимать дисплей, кольцо, кнопки и микрофон - их нужно отключить.
+- Патч `mplibs` меняет только файлы в `/home`, системный раздел не
+  трогает.

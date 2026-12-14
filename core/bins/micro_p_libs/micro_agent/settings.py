@@ -77,20 +77,39 @@ DEFAULTS = {
         "last_volume": "35",
         "save_ms": "5000",
     },
+    "player": {
+        "enabled": "true",
+        "host": "127.0.0.1",
+        "port": "8767",
+        "status_ms": "200",
+        "timeout_ms": "2000",
+    },
+    "radio": {
+        "enabled": "true",
+        "file": "radio.txt",
+        "auto_next": "true",
+        "announce": "true",
+        "announce_auto": "true",
+        "max_failures": "3",
+        "prepare_timeout_ms": "15000",
+        "state": "radio_state.json",
+        "unavailable": "radio_unavailable.json",
+        "excluded": "radio_excluded.json",
+    },
     "keys": {
         "enabled": "true",
         "debounce_ms": "40",
         "hold_ms": "600",
         "click_ms": "350",
         "combo_ms": "100",
-        "combo_hold_ms": "2000",
+        "combo_hold_ms": "750",
         "step_ms": "150",
         "volume_step": "5",
     },
 }
 
 SECTION_ORDER = ("agent", "network", "server", "ui", "ww", "llm",
-                 "asr", "tts", "keys", "audio")
+                 "asr", "tts", "player", "radio", "keys", "audio")
 
 INT_KEYS = {
     ("agent", "tick_ms"): (1, 1000),
@@ -121,6 +140,11 @@ INT_KEYS = {
     ("keys", "step_ms"): (1, 5000),
     ("keys", "volume_step"): (1, 50),
     ("audio", "save_ms"): (100, 60000),
+    ("radio", "max_failures"): (1, 10),
+    ("radio", "prepare_timeout_ms"): (1, 120000),
+    ("player", "port"): (1, 65535),
+    ("player", "status_ms"): (50, 5000),
+    ("player", "timeout_ms"): (100, 10000),
 }
 FLOAT_KEYS = {
     ("agent", "max_utterance"): (0.1, 120.0),
@@ -135,6 +159,11 @@ BOOL_KEYS = (
     ("llm", "thinking"),
     ("keys", "enabled"),
     ("agent", "dialog"),
+    ("radio", "enabled"),
+    ("radio", "auto_next"),
+    ("radio", "announce"),
+    ("radio", "announce_auto"),
+    ("player", "enabled"),
 )
 CHOICES = {
     ("tts", "sample_rate"): ("8000", "16000", "48000"),

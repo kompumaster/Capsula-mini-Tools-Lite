@@ -2,6 +2,7 @@
 
 from micro_ui.core import UiCore
 from micro_ui.server import DEFAULT_HOST, DEFAULT_PORT, UiServer
+from micro_ui.spectrum import Spectrum
 
 
 def _clock_ms():
@@ -19,7 +20,8 @@ def _clock_ms():
 
 
 def main():
-    core = UiCore()
+    spectrum = Spectrum(log=print)
+    core = UiCore(spectrum=spectrum)
     server = UiServer(core, host=DEFAULT_HOST, port=DEFAULT_PORT,
                       log=print)
     try:

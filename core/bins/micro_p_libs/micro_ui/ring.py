@@ -7,6 +7,24 @@
 from micro_ui import effects
 from micro_ui.errors import UiError
 
+# Палитры полос: 0 - бас, 5 - верх.
+MUSIC_PALETTE = (
+    (0, 40, 255),
+    (0, 90, 255),
+    (0, 150, 255),
+    (0, 210, 255),
+    (0, 255, 190),
+    (180, 255, 230),
+)
+SPEAK_PALETTE = (
+    (0, 255, 140),
+    (0, 255, 180),
+    (0, 255, 220),
+    (120, 255, 230),
+    (200, 255, 245),
+    (255, 255, 255),
+)
+
 MODES = {
     "base": {
         "effect": "orbit", "color": (0, 170, 55),
@@ -44,10 +62,21 @@ MODES = {
         "color2": (220, 0, 200), "interval": 40,
         "period_ms": 720, "tail": 3,
     },
+    "search": {
+        "effect": "theater", "color": (0, 230, 255),
+        "color2": (0, 120, 255), "interval": 40,
+        "period_ms": 850, "gap": 2,
+    },
     "speak": {
-        "effect": "wave", "color": (0, 255, 140),
-        "color2": (0, 160, 80), "interval": 40,
+        "effect": "spectrum", "fallback": "wave",
+        "interval": 40, "palette": SPEAK_PALETTE,
+        "color": (0, 255, 140), "color2": (0, 160, 80),
         "period_ms": 2240,
+    },
+    "music": {
+        "effect": "spectrum", "fallback": "breathe",
+        "interval": 40, "palette": MUSIC_PALETTE, "heat": True,
+        "color": (0, 150, 255), "period_ms": 4200, "base": 18,
     },
     "muted": {
         "effect": "single", "color": (255, 60, 0),
@@ -72,7 +101,7 @@ def _int(value, name, low, high):
 class RingAnimator:
     """Анимация кольца без сна и без потоков."""
 
-    def __init__(self, ring=None, lib=None, brightness=30):
+    def __init__(self, ring=None, lib=None, brightness=30, bands=None):
         self._ring = ring
         self._lib = lib
         self.brightness = _int(brightness, "brightness", 0, 100)
@@ -82,6 +111,10 @@ class RingAnimator:
         self.phase = 0
         self._next_ms = 0
         self._opened = False
+        self._bands = bands
+        self._spectrum = None
+        self._ready = None
+        self._bands_error = None
 
     def open(self):
         if self._opened:
@@ -146,6 +179,46 @@ class RingAnimator:
             self._apply_brightness()
         return enabled
 
+    def set_bands(self, provider, ready=None):
+        """Источник шести полос или None.
+
+        `provider` - функция без аргументов или объект с `bands()` и
+        `ready` (например, `Spectrum`). Провайдер вызывается только
+        для эффекта `spectrum`; его ошибки не роняют `tick`, а видны
+        в `info()["spectrum_error"]`. `ready=False` включает fallback
+        режима (`breathe`/`wave`).
+        """
+        if provider is None:
+            self._bands = None
+            self._spectrum = None
+            self._ready = None
+        elif callable(provider):
+            self._bands = provider
+            self._spectrum = None
+            self._ready = ready
+        else:
+            bands = getattr(provider, "bands", None)
+            if not callable(bands):
+                raise UiError("bands должен быть вызываемым")
+            self._bands = bands
+            self._spectrum = provider
+            self._ready = ready
+        self._bands_error = None
+        return provider
+
+    def _spectrum_ready(self):
+        if self._spectrum is not None:
+            try:
+                return bool(self._spectrum.ready)
+            except Exception:
+                return False
+        if self._ready is not None:
+            try:
+                return bool(self._ready())
+            except Exception:
+                return False
+        return True
+
     def _apply_brightness(self):
         """Аппаратная яркость: при дизеринге масштаб делает UI."""
         if self.dither:
@@ -186,8 +259,23 @@ class RingAnimator:
             return 0
         config = self.config()
         pixels = int(self._ring.pixels)
+        data = None
+        if config.get("effect") == "spectrum":
+            ready = self._spectrum_ready()
+            if self._bands is not None:
+                try:
+                    data = self._bands()
+                    self._bands_error = None
+                except Exception as exc:
+                    self._bands_error = str(exc) or exc.__class__.__name__
+                    data = None
+            if data is None and (self._bands is None or not ready):
+                fallback = config.get("fallback")
+                if fallback:
+                    config = dict(config, effect=fallback)
+                    data = None
         colors = effects.frame(
-            config["effect"], pixels, self.phase, config)
+            config["effect"], pixels, self.phase, config, data)
         if self.dither:
             self._prepare_dither(pixels)
             hardware = 255 * self.brightness // 100
@@ -234,4 +322,8 @@ class RingAnimator:
             "phase": self.phase,
             "brightness": self.brightness,
             "opened": self._opened,
+            "spectrum": self._bands is not None,
+            "spectrum_ready": (self._spectrum_ready()
+                               if self._bands is not None else False),
+            "spectrum_error": self._bands_error,
         }

@@ -134,10 +134,31 @@ class UiServer:
 
     def _status(self, address):
         info = self.core.info()
+        spectrum = info.get("spectrum")
+        if spectrum:
+            bands = spectrum.get("bands")
+            if bands is None:
+                band_text = "-"
+            else:
+                band_text = ",".join(
+                    str(int(value)) for value in bands)
+            spectrum_text = (
+                "spec_state={} spec_ready={} spec_age={} "
+                "spec_lat={} spec_bands={} spec_error={}").format(
+                    spectrum.get("state", -1),
+                    "on" if spectrum.get("ready") else "off",
+                    spectrum.get("age_ms", -1),
+                    spectrum.get("latency_ms", -1),
+                    band_text,
+                    str(spectrum.get("error") or "").replace(" ", "_"))
+        else:
+            spectrum_text = "spec_state=off spec_ready=off " \
+                            "spec_age=-1 spec_lat=-1 " \
+                            "spec_bands=- spec_error="
         text = ("status mode={} persistent={} overlay={} "
                 "overlay_until={} mode_until={} "
                 "bright={}/{}/{} effective={}/{} "
-                "auto={} phase={} dither={} lux={}").format(
+                "auto={} phase={} dither={} lux={} {}").format(
                     info["mode"], info["persistent"],
                     info["overlay"] or "none",
                     info["overlay_until"], info["mode_until"],
@@ -149,7 +170,7 @@ class UiServer:
                     "on" if info["auto"] else "off",
                     info["phase"],
                     "on" if info["dither"] else "off",
-                    info["auto_lux"])
+                    info["auto_lux"], spectrum_text)
         self._send(address, text)
 
     def _apply(self, command, now_ms, address):

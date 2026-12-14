@@ -6,19 +6,103 @@
 """
 
 from micro_agent.commands import CommandContext, parse as parse_command
+from micro_agent.intent import normalize as normalize_text
 from micro_agent.config import Config
 from micro_agent.core import events as ev
 from micro_agent.core.buttons import (
-    BT_NEXT, BT_PREV, BT_TOGGLE, LISTEN, MIC_TOGGLE, TTS_TOGGLE, VOLUME,
+    BT_NEXT, BT_PREV, BT_TOGGLE, CANCEL, LISTEN, MIC_TOGGLE,
+    RADIO_NEXT, RADIO_POWER, RADIO_TOGGLE, TTS_TOGGLE, VOLUME,
     ButtonRouter)
 from micro_agent.core.events import Event
 from micro_agent.core.loop import Loop
-from micro_agent.core.state import (CMD_ERROR, STATE_ASR, STATE_BASE,
-                                    STATE_BT_MODE, STATE_SPEAK,
-                                    StateMachine)
+from micro_agent.core.state import (
+    CMD_ERROR, RADIO_NOT_PLAYING_TEXT, STATE_ASR, STATE_BASE,
+    STATE_BT_MODE, STATE_MEDIA, STATE_SPEAK, StateMachine,
+    radio_excluded_text)
+from micro_radio.text import announce_name, speech_text
 
 ERROR_RECOVER_MS = 5000
 ERROR_TASK = "error-recovery"
+RADIO_PLAYING_TEXT = "Сейчас радио играет"
+
+RADIO_EXCLUDE_PHRASES = (
+    "исключи станцию",
+    "исключи эту станцию",
+    "исключи текущую станцию",
+    "убери станцию",
+    "убери эту станцию",
+    "убери текущую станцию",
+    "не включай эту станцию",
+    "не включай станцию",
+    "исключи радио",
+    "убери радио",
+)
+
+RADIO_NEXT_WORDS = (
+    "следующая", "следующую", "следующее", "дальше", "переключи",
+)
+RADIO_RANDOM_PHRASES = (
+    "любое", "любую", "случайное", "случайную", "рандомное",
+    "рандомную", "какое нибудь", "какоенибудь",
+)
+RADIO_TRACK_PHRASES = (
+    "какой трек играет",
+    "какой трек играет сейчас",
+    "какой трек сейчас играет",
+    "какой трек",
+    "что за трек играет",
+    "что за трек",
+    "какая песня играет",
+    "какая песня играет сейчас",
+    "какая песня сейчас играет",
+    "какая песня",
+    "что за песня",
+    "назови трек",
+    "назови песню",
+)
+RADIO_TRACK_UNKNOWN_TEXT = "Название трека не известно"
+RADIO_INFO_PHRASES = (
+    "какое радио играет",
+    "какое радио играет сейчас",
+    "какое радио сейчас играет",
+    "какое радио включено",
+    "какое радио",
+    "что за радио играет",
+    "что за радио",
+    "какая станция играет",
+    "какая радиостанция играет",
+    "что сейчас играет",
+    "что играет",
+    "назови радио",
+    "назови станцию",
+)
+
+
+def _is_exclude_phrase(value):
+    if value in RADIO_EXCLUDE_PHRASES:
+        return True
+    if value.startswith("алиса "):
+        return value[6:] in RADIO_EXCLUDE_PHRASES
+    return False
+
+
+def _is_track_phrase(value):
+    if value in RADIO_TRACK_PHRASES:
+        return True
+    if value.startswith("алиса "):
+        return value[6:] in RADIO_TRACK_PHRASES
+    return False
+
+
+def _radio_tail(text):
+    """Слова после «радио»; None, если слова «радио» нет."""
+    tokens = text.split()
+    if "радио" not in tokens:
+        return None
+    tokens.remove("радио")
+    if tokens and tokens[0] == "на":
+        tokens = tokens[1:]
+    return tokens
 
 
 def _clock_ms():
@@ -66,6 +150,7 @@ class Agent:
         self.muted = False
         self._mute_return = "base"
         self._tts_paused = False
+        self._radio_failures = 0
         self._now_ms = 0
         self._closed = False
 
@@ -120,27 +205,248 @@ class Agent:
                 self.post(Event(ev.ERROR, message=str(exc),
                                 recover_ms=ERROR_RECOVER_MS))
 
+    def _radio_status(self, radio):
+        status = radio.status()
+        return status.get("radio") or {}
+
+    def _radio_info(self, radio):
+        name = None
+        if radio is not None:
+            try:
+                status = self._radio_status(radio)
+            except Exception:
+                status = {}
+            state = status.get("state")
+            station = status.get("station")
+            if (state in ("playing", "ready", "opening", "buffering",
+                          "suspended")
+                    and isinstance(station, str)
+                    and station.strip()):
+                name = station.strip()
+        if name:
+            spoken = announce_name(name)
+            if spoken:
+                text = "Сейчас играет " + spoken
+            else:
+                text = RADIO_PLAYING_TEXT
+        else:
+            text = RADIO_NOT_PLAYING_TEXT
+        print("RADIO info", name or "-")
+        return Event(ev.RADIO_INFO, text=text, station=name,
+                     playing=bool(name))
+
+    def _radio_track_info(self, radio):
+        title = None
+        station = None
+        active = False
+        if radio is not None:
+            try:
+                status = self._radio_status(radio)
+            except Exception:
+                status = {}
+            state = status.get("state")
+            station = status.get("station")
+            active = state in ("playing", "ready", "opening",
+                               "buffering", "suspended")
+            raw = status.get("title")
+            if active and isinstance(raw, str) and raw.strip():
+                cleaned = speech_text(raw, keep_dash=True).strip()
+                if cleaned:
+                    title = cleaned
+        if title:
+            print("RADIO track", title)
+            return Event(ev.RADIO_INFO,
+                         text="Сейчас играет " + title,
+                         station=station, title=title,
+                         playing=True, cache=False)
+        print("RADIO track -")
+        if active:
+            return Event(ev.RADIO_INFO, text=RADIO_TRACK_UNKNOWN_TEXT,
+                         station=station, playing=bool(station))
+        return Event(ev.RADIO_INFO, text=RADIO_NOT_PLAYING_TEXT,
+                     station=None, playing=False)
+
+    def _radio_intent(self, text):
+        value = normalize_text(text)
+        if not value:
+            return None
+        radio = self.services.get("radio")
+        if _is_track_phrase(value):
+            return self._radio_track_info(radio)
+        if value in RADIO_INFO_PHRASES:
+            return self._radio_info(radio)
+        if radio is None:
+            return None
+        words = value.split(" ")
+        if value in ("стоп", "стоп радио", "выключи радио",
+                     "выключи", "останови радио"):
+            if self._radio_status(radio).get("state") in (None, "idle"):
+                return None
+            radio.stop()
+            return Event(ev.RADIO_STOPPED)
+        if _is_exclude_phrase(value):
+            exclude = getattr(radio, "exclude_current", None)
+            station = exclude() if callable(exclude) else None
+            if not station:
+                return self._radio_info(radio)
+            print("RADIO excluded", station.get("name") or "-")
+            next_station = radio.pick_next()
+            if not next_station:
+                try:
+                    radio.stop()
+                except Exception:
+                    pass
+                return Event(ev.COMMAND_EXECUTED,
+                             ack=radio_excluded_text(
+                                 station.get("name") or ""),
+                             mode=STATE_BASE)
+            return self._radio_announce(
+                radio, next_station, "exclude",
+                station.get("name") or "")
+        if value in RADIO_NEXT_WORDS:
+            station = radio.pick_random()
+            if not station:
+                return Event(ev.RADIO_STOPPED)
+            return self._radio_announce(radio, station, "next")
+        if words[0] in ("включи", "поставь", "вруби", "запусти",
+                        "переключи"):
+            rest = " ".join(words[1:])
+            tail = _radio_tail(rest)
+            if tail is None:
+                return None
+            tail_text = " ".join(tail)
+            if tail_text in RADIO_RANDOM_PHRASES:
+                station = radio.pick_random()
+                if not station:
+                    return self._radio_not_found(tail_text)
+                return self._radio_announce(radio, station, "random")
+            if not tail:
+                station = radio.pick_last()
+                if station:
+                    status = self._radio_status(radio)
+                    if (status.get("url") == station.get("url")
+                            and status.get("state") in (
+                                "playing", "ready", "opening",
+                                "buffering")):
+                        return Event(ev.COMMAND_EXECUTED,
+                                     mode=STATE_MEDIA, ack=None)
+                    return self._radio_announce(radio, station, "last")
+                station = radio.pick_first()
+                if not station:
+                    return self._radio_not_found("")
+                return self._radio_announce(radio, station, "first")
+            choice = radio.pick(tail_text)
+            station = choice.get("station")
+            if not station:
+                return self._radio_not_found(tail_text)
+            if station.get("excluded"):
+                print("RADIO excluded", station.get("name") or "-")
+                return Event(ev.RADIO_INFO,
+                             text=radio_excluded_text(
+                                 station.get("name") or ""),
+                             station=station.get("name"), playing=False)
+            if choice.get("match") == "token":
+                return self._radio_announce(radio, station, "genre")
+            return self._radio_start(radio, station)
+        return None
+
+    def _radio_announce(self, radio, station, reason,
+                        excluded_name=None):
+        if not getattr(radio, "announce", True):
+            return self._radio_start(radio, station)
+        return self._radio_prepare(radio, station, reason,
+                                   excluded_name=excluded_name)
+
+    def _radio_prepare(self, radio, station, reason, excluded_name=None):
+        try:
+            radio.prepare(station)
+        except Exception as exc:
+            print("RADIO prepare", type(exc).__name__, str(exc))
+            return Event(ev.RADIO_FAILED, station=station.get("name"),
+                         error=str(exc))
+        print("RADIO prepare", station.get("name") or "-", reason)
+        data = {"station": station, "reason": reason}
+        if excluded_name is not None:
+            data["excluded_station"] = excluded_name
+        return Event(ev.RADIO_PREPARING, **data)
+
+    def _radio_not_found(self, query):
+        print("RADIO not found", query)
+        return Event(ev.RADIO_NOT_FOUND, query=query)
+
+    def _radio_start(self, radio, station):
+        try:
+            radio.start(station)
+        except Exception as exc:
+            print("RADIO start", type(exc).__name__, str(exc))
+            return Event(ev.RADIO_FAILED, station=station.get("name"),
+                         error=str(exc))
+        return Event(ev.RADIO_PREPARING, station=station,
+                     reason="direct")
+
+    def _radio_event(self, event):
+        """Ошибка радио: выбрать следующую и подготовить без анонса."""
+        kind = getattr(event, "kind", None)
+        if kind == ev.RADIO_READY:
+            print("RADIO ready", event.get("station") or "-")
+            return None
+        if kind == ev.RADIO_STARTED:
+            print("RADIO playing", event.get("station") or "-")
+            self._radio_failures = 0
+            return None
+        if kind != ev.RADIO_FAILED:
+            return None
+        print("RADIO failed", event.get("station") or "-",
+              event.get("error") or "-", event.get("error_kind") or "-")
+        if event.get("service_lost"):
+            return None
+        radio = self.services.get("radio")
+        if radio is None or not getattr(radio, "auto_next", False):
+            return None
+        limit = getattr(radio, "max_failures", 3)
+        if self._radio_failures >= limit:
+            return Event(ev.RADIO_STOPPED)
+        self._radio_failures += 1
+        try:
+            station = radio.pick_random()
+        except Exception:
+            return Event(ev.RADIO_STOPPED)
+        if not station:
+            return Event(ev.RADIO_STOPPED)
+        if not getattr(radio, "announce_auto", True):
+            try:
+                radio.start(station)
+            except Exception:
+                return Event(ev.RADIO_STOPPED)
+            return Event(ev.RADIO_PREPARING, station=station,
+                         reason="auto")
+        replacement = self._radio_prepare(radio, station, "auto")
+        if getattr(replacement, "kind", None) == ev.RADIO_FAILED:
+            return Event(ev.RADIO_STOPPED)
+        return replacement
+
     def _commands_for(self, event):
         """Прямая команда из ASR-текста вместо вопроса LLM."""
-        if (self.command_context is None
-                or not hasattr(event, "kind")
-                or event.kind != ev.UTTERANCE):
+        if not hasattr(event, "kind") or event.kind != ev.UTTERANCE:
             return None
-        command = parse_command(event.get("text", ""))
-        if command is None:
-            return None
-        print("COMMAND", command.name)
-        try:
-            command.run(self.command_context)
-        except Exception as exc:
-            return Event(ev.ERROR, message=str(exc),
-                         recover_ms=ERROR_RECOVER_MS)
-        mode = None
-        if command.name == "bluetooth.on":
-            mode = STATE_BT_MODE
-        elif command.name == "bluetooth.off":
-            mode = STATE_BASE
-        return Event(ev.COMMAND_EXECUTED, ack=command.ack(), mode=mode)
+        text = event.get("text", "")
+        if self.command_context is not None:
+            command = parse_command(text)
+            if command is not None:
+                print("COMMAND", command.name)
+                try:
+                    command.run(self.command_context)
+                except Exception as exc:
+                    return Event(ev.ERROR, message=str(exc),
+                                 recover_ms=ERROR_RECOVER_MS)
+                mode = None
+                if command.name == "bluetooth.on":
+                    mode = STATE_BT_MODE
+                elif command.name == "bluetooth.off":
+                    mode = STATE_BASE
+                return Event(ev.COMMAND_EXECUTED,
+                             ack=command.ack(), mode=mode)
+        return self._radio_intent(text)
 
     def handle(self, events):
         """Разобрать готовые события; вернуть команды."""
@@ -154,6 +460,10 @@ class Agent:
         prepared = []
         for event in incoming:
             replacement = self._commands_for(event)
+            if replacement is None:
+                replacement = self._radio_event(event)
+            elif getattr(replacement, "kind", None) == ev.RADIO_FAILED:
+                replacement = self._radio_event(replacement) or replacement
             prepared.append(event if replacement is None else replacement)
         self.last_events = prepared
         for event in prepared:
@@ -168,7 +478,7 @@ class Agent:
 
     def attach(self, ui=None, audio=None, speech=None, tts=None,
                assistant=None, network=None, web=None, buttons=None,
-               router=None):
+               router=None, radio=None):
         """Подключить сервисы и их обработчики команд."""
         if buttons is not None:
             self.services["buttons"] = buttons
@@ -196,6 +506,20 @@ class Agent:
         if assistant is not None:
             self.services["assistant"] = assistant
             self.on("think", lambda data: self._think(assistant, data))
+        if radio is not None:
+            self.services["radio"] = radio
+            if callable(getattr(radio, "poll", None)):
+                self.add(radio)
+            self.on("radio_suspend", lambda data: self._radio_call(
+                radio, "suspend", data.get("duration_ms")))
+            self.on("radio_resume", lambda data: self._radio_call(
+                radio, "resume"))
+            self.on("radio_start", lambda data: self._radio_start_command(
+                radio, data))
+            self.on("radio_release", lambda data: self._radio_release_command(
+                radio, data))
+            self.on("radio_stop", lambda data: self._radio_call(
+                radio, "stop"))
         if network is not None:
             self.services["network"] = network
             self.add(network)
@@ -207,6 +531,64 @@ class Agent:
             self.command_context = CommandContext(audio=audio, ui=ui)
         return self
 
+    def _radio_call(self, radio, name, *args):
+        function = getattr(radio, name, None)
+        if not callable(function):
+            return None
+        try:
+            return function(*args)
+        except Exception as exc:
+            print("RADIO", name, type(exc).__name__, str(exc))
+            return None
+
+    def _radio_start_command(self, radio, data):
+        station = data.get("station")
+        if not station:
+            return None
+        try:
+            return radio.start(station)
+        except Exception as exc:
+            print("RADIO start", type(exc).__name__, str(exc))
+            self.post(Event(ev.RADIO_FAILED,
+                            station=station.get("name"),
+                            error=str(exc)))
+            return None
+
+    def _radio_release_command(self, radio, data):
+        try:
+            result = radio.release()
+        except Exception as exc:
+            print("RADIO release", type(exc).__name__, str(exc))
+            self.post(Event(ev.RADIO_FAILED, error=str(exc)))
+            return None
+        print("RADIO release", "ok" if result else "no")
+        return result
+
+    def _poll_capture_cancel(self):
+        """Проверить кнопки во время блокирующего захвата голоса.
+
+        Возвращает `True`, если нажали `circle` в состоянии
+        ожидания/записи вопроса. Другие действия не запускаются, пока
+        микрофон удерживает ASR.
+        """
+        buttons = self.services.get("buttons")
+        if buttons is None or self.router is None:
+            return False
+        try:
+            events = buttons.poll(_clock_ms())
+        except Exception as exc:
+            print("BUTTONS error", type(exc).__name__, str(exc))
+            return False
+        try:
+            actions = self.router.route(events, self._button_context())
+        except Exception as exc:
+            print("BUTTONS error", type(exc).__name__, str(exc))
+            return False
+        for action in actions:
+            if action and action[0] == CANCEL:
+                return True
+        return False
+
     def _start_asr(self, speech):
         if self.state.dialog and self.state.state == STATE_ASR:
             print("DIALOG ask")
@@ -215,11 +597,20 @@ class Agent:
             speech.stop()
         except Exception:
             pass
-        # Затем переводим состояние в ASR и делаем блокирующий захват.
+        # Затем переводим состояние в ASR и делаем захват с проверкой
+        # отмены между окнами микрофона.
         self.post(Event(ev.ASR_STARTED))
         try:
-            text = speech.capture()
+            text = speech.capture(cancel=self._poll_capture_cancel)
         except Exception as exc:
+            try:
+                from micro_asr.errors import AsrCancelled
+            except Exception:
+                AsrCancelled = ()
+            if isinstance(exc, AsrCancelled):
+                print("ASR cancel")
+                self.post(Event(ev.CANCEL))
+                return
             self.post(Event(ev.ERROR, message=str(exc),
                             recover_ms=ERROR_RECOVER_MS))
             return
@@ -292,6 +683,17 @@ class Agent:
                 print("BUTTONS action", action, type(exc).__name__, str(exc))
         return actions
 
+    def _radio_state(self):
+        radio = self.services.get("radio")
+        if radio is None:
+            return None
+        try:
+            status = radio.status()
+        except Exception:
+            return None
+        value = status.get("radio") or {}
+        return value.get("state")
+
     def _button_context(self):
         tts = self.services.get("tts")
         playing = False
@@ -300,11 +702,14 @@ class Agent:
                 playing = bool(tts.busy())
             except Exception:
                 playing = False
+        radio_state = self._radio_state()
         return {
             "state": self.state.state,
             "tts_playing": playing,
             "bt_audio": self._bt_audio(),
             "muted": self.muted,
+            "radio_state": radio_state,
+            "radio_active": radio_state not in (None, "idle", "error"),
         }
 
     def _tts_stop(self, tts):
@@ -337,6 +742,12 @@ class Agent:
             self._bt_media("previous")
         elif kind == MIC_TOGGLE:
             self._set_muted(not self.muted)
+        elif kind == RADIO_TOGGLE:
+            self._radio_toggle()
+        elif kind == RADIO_NEXT:
+            self._radio_next()
+        elif kind == RADIO_POWER:
+            self._radio_power()
 
     def _change_volume(self, step):
         audio = self.services.get("audio")
@@ -372,6 +783,60 @@ class Agent:
         except Exception as exc:
             print("TTS toggle", type(exc).__name__, str(exc))
             return False
+        return True
+
+    def _radio_toggle(self):
+        radio = self.services.get("radio")
+        if radio is None:
+            return False
+        state = self._radio_state()
+        try:
+            if state == "suspended":
+                return bool(radio.resume())
+            if state in ("playing", "ready", "opening", "buffering"):
+                return bool(radio.suspend())
+        except Exception as exc:
+            print("RADIO toggle", type(exc).__name__, str(exc))
+        return False
+
+    def _radio_next(self):
+        radio = self.services.get("radio")
+        if radio is None:
+            return False
+        try:
+            station = radio.pick_random()
+        except Exception as exc:
+            print("RADIO next", type(exc).__name__, str(exc))
+            return False
+        if not station:
+            return False
+        event = self._radio_announce(radio, station, "button")
+        if event is not None:
+            self.post(event)
+        return True
+
+    def _radio_power(self):
+        """Двойной клик circle: выключить активное радио или включить последнее."""
+        radio = self.services.get("radio")
+        if radio is None:
+            return False
+        state = self._radio_state()
+        try:
+            if state not in (None, "idle", "error"):
+                radio.stop()
+                self.post(Event(ev.RADIO_STOPPED))
+                return True
+            station = radio.pick_last()
+            if station is None:
+                station = radio.pick_first()
+        except Exception as exc:
+            print("RADIO power", type(exc).__name__, str(exc))
+            return False
+        if not station:
+            return False
+        event = self._radio_announce(radio, station, "button")
+        if event is not None:
+            self.post(event)
         return True
 
     def _bt_media(self, name):
@@ -448,7 +913,8 @@ class Agent:
         speech = self.services.get("speech")
         if speech is None:
             return
-        if self.state.state not in (STATE_BASE, STATE_BT_MODE, STATE_SPEAK):
+        if self.state.state not in (STATE_BASE, STATE_BT_MODE, STATE_MEDIA,
+                                    STATE_SPEAK):
             return
         wait = getattr(speech, "wait_keyword", None)
         if not callable(wait):
@@ -521,8 +987,8 @@ class Agent:
     def close(self):
         if self._closed:
             return True
-        for name in ("buttons", "web", "network", "tts", "speech",
-                     "audio", "ui"):
+        for name in ("radio", "buttons", "web", "network", "tts",
+                     "speech", "audio", "ui"):
             service = self.services.get(name)
             if service is not None:
                 try:
@@ -678,6 +1144,14 @@ def build_speech(settings, config=None):
         asr_silence=settings.get_float("asr", "silence", 0.1, 10.0))
 
 
+def build_radio(settings):
+    """Модуль радио по настройкам `[radio]`; выключен - `None`."""
+    if not settings.get_bool("radio", "enabled", True):
+        return None
+    from micro_agent.modules.radio import RadioModule
+    return RadioModule(settings)
+
+
 def build_buttons(settings):
     """Кнопки по настройкам `[keys]`; выключены - `None`."""
     if not settings.get_bool("keys", "enabled", True):
@@ -796,13 +1270,23 @@ def main():
     except Exception as exc:
         print("LLM недоступен:", exc)
 
+    radio = build_radio(settings)
+    if radio is not None:
+        try:
+            radio.open()
+            info = radio.status()
+            print("RADIO", info["stations"], info["path"])
+        except Exception as exc:
+            print("Радио недоступно:", exc)
+            radio = None
+
     state = build_state(settings)
     print("DIALOG", "on" if state.dialog else "off")
     print("AGE limit", settings.get_int("agent", "age_limit", 1, 120))
     agent = Agent(config=config, state=state)
     agent.attach(ui=ui, audio=audio, speech=speech, tts=tts,
                  assistant=assistant, network=network,
-                 buttons=buttons, router=router)
+                 buttons=buttons, router=router, radio=radio)
     agent.on("error", lambda data: print(
         "AGENT ERROR", data.get("message")))
 

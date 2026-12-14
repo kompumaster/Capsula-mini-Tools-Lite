@@ -9,7 +9,7 @@ from micro_asr import audio
 from micro_asr.config import Config
 from micro_asr.engines.base import check_format
 from micro_asr.engines.registry import get_engine
-from micro_asr.errors import AsrError
+from micro_asr.errors import AsrCancelled, AsrError
 from micro_asr.job import (
     STATE_CAPTURING, STATE_DONE, STATE_PREPARING, STATE_RECOGNIZING,
     RecognitionJob)
@@ -204,21 +204,39 @@ class ASR:
             raise AsrError("микрофон: {}".format(exc))
         return mic
 
-    def _read_seconds(self, mic, seconds):
+    @staticmethod
+    def _check_cancel(cancel):
+        if cancel is None:
+            return
+        if not callable(cancel):
+            raise AsrError("cancel должен быть вызываемым")
+        try:
+            cancelled = bool(cancel())
+        except AsrCancelled:
+            raise
+        except Exception as exc:
+            raise AsrError("проверка отмены: {}".format(exc))
+        if cancelled:
+            raise AsrCancelled("захват отменён")
+
+    def _read_seconds(self, mic, seconds, cancel=None):
         rate = self.config.sample_rate
         need = int(round(seconds * rate)) * 2
         data = bytearray()
         while len(data) < need:
+            self._check_cancel(cancel)
             chunk = mic.read(need - len(data))
             if not chunk:
                 break
             data.extend(chunk)
+            self._check_cancel(cancel)
         if len(data) > need:
             data = data[:need]
         return bytes(data)
 
     def _read_until_silence(self, mic, silence, max_seconds,
-                            start_timeout, min_speech, threshold_db):
+                            start_timeout, min_speech, threshold_db,
+                            cancel=None):
         detector = SpeechDetector(
             rate=self.config.sample_rate,
             silence=silence,
@@ -228,17 +246,22 @@ class ASR:
             threshold_db=threshold_db)
         data = bytearray()
         while not detector.finished:
+            self._check_cancel(cancel)
             chunk = mic.read(MIC_CHUNK_BYTES)
             if not chunk:
                 detector.finish()
                 break
             data.extend(chunk)
             detector.feed(chunk)
+            self._check_cancel(cancel)
         return bytes(data), detector.speech
 
     def _capture(self, seconds, until_silence, max_seconds,
-                 start_timeout, min_speech, threshold_db):
+                 start_timeout, min_speech, threshold_db,
+                 cancel=None):
         self._check()
+        if cancel is not None and not callable(cancel):
+            raise AsrError("cancel должен быть вызываемым")
         if seconds is not None:
             seconds = _positive_number(seconds, "seconds")
         job = self._new_job("microphone")
@@ -248,7 +271,7 @@ class ASR:
         try:
             mic = self._open_mic()
             if seconds is not None:
-                pcm = self._read_seconds(mic, seconds)
+                pcm = self._read_seconds(mic, seconds, cancel=cancel)
                 speech = bool(pcm)
             else:
                 silence = (DEFAULT_SILENCE if until_silence is None
@@ -256,7 +279,11 @@ class ASR:
                                                  "until_silence"))
                 pcm, speech = self._read_until_silence(
                     mic, silence, max_seconds, start_timeout,
-                    min_speech, threshold_db)
+                    min_speech, threshold_db, cancel=cancel)
+        except AsrCancelled:
+            if not job.finished():
+                job.mark_stopped()
+            raise
         except AsrError as exc:
             if not job.finished():
                 job.fail(str(exc))
@@ -280,11 +307,12 @@ class ASR:
     def capture(self, seconds=None, until_silence=None,
                 max_seconds=DEFAULT_MAX_SECONDS,
                 start_timeout=DEFAULT_START_TIMEOUT,
-                min_speech=DEFAULT_MIN_SPEECH, threshold_db=None):
+                min_speech=DEFAULT_MIN_SPEECH, threshold_db=None,
+                cancel=None):
         """Записать звук и вернуть PCM; без распознавания."""
         job, pcm = self._capture(
             seconds, until_silence, max_seconds, start_timeout,
-            min_speech, threshold_db)
+            min_speech, threshold_db, cancel=cancel)
         if job.state == STATE_CAPTURING:
             job.mark_done("", speech=job.speech)
         return pcm
@@ -292,11 +320,12 @@ class ASR:
     def listen(self, seconds=None, until_silence=None,
                max_seconds=DEFAULT_MAX_SECONDS,
                start_timeout=DEFAULT_START_TIMEOUT,
-               min_speech=DEFAULT_MIN_SPEECH, threshold_db=None):
+               min_speech=DEFAULT_MIN_SPEECH, threshold_db=None,
+               cancel=None):
         """Записать с микрофона и распознать; пустая строка - тишина."""
         job, pcm = self._capture(
             seconds, until_silence, max_seconds, start_timeout,
-            min_speech, threshold_db)
+            min_speech, threshold_db, cancel=cancel)
         if not job.speech or not pcm:
             job.mark_done("", speech=False)
             return ""

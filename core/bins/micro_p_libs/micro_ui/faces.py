@@ -54,8 +54,10 @@ MODE_FACES = {
     "wake": "eyes",
     "asr": "calm",
     "think": "wink",
+    "search": "calm",
     "speak": "speech",
     "error": "flat",
+    "music": "calm",
 }
 
 FACE_COLON = (False, True)

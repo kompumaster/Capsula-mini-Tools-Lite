@@ -7,10 +7,11 @@
 from micro_ui.display import Display
 from micro_ui.errors import UiError
 from micro_ui.faces import MODE_FACES, face_masks
-from micro_ui.ring import RingAnimator
+from micro_ui.ring import MODES as RING_MODES, RingAnimator
 
-PERSISTENT_MODES = ("base", "bt_mode", "netlost", "apmode", "muted")
-TRANSIENT_MODES = ("wake", "asr", "think", "speak", "error")
+PERSISTENT_MODES = ("base", "bt_mode", "netlost", "apmode",
+                    "muted", "music")
+TRANSIENT_MODES = ("wake", "asr", "think", "search", "speak", "error")
 MODES = PERSISTENT_MODES + TRANSIENT_MODES
 CLOCK_MODES = PERSISTENT_MODES
 
@@ -19,6 +20,7 @@ MODE_LEASE_MS = {
     "wake": 60000,
     "asr": 60000,
     "think": 60000,
+    "search": 60000,
     "speak": 180000,
     "error": 15000,
 }
@@ -46,6 +48,10 @@ MAX_LUX = 5000.0
 DEFAULT_AUTO_MIN = 20
 DEFAULT_AUTO_MAX = 100
 DEFAULT_AUTO_INTERVAL_MS = 1000
+DEFAULT_SPECTRUM_GRACE_MS = 5000
+SPECTRUM_RETRY_MS = 10000
+SPECTRUM_RESTART_MS = 5000
+AUTO_DEADBAND = 4
 
 
 def auto_target(lux, minimum=DEFAULT_AUTO_MIN, maximum=DEFAULT_AUTO_MAX):
@@ -107,7 +113,8 @@ class UiCore:
                  auto=False, auto_min=DEFAULT_AUTO_MIN,
                  auto_max=DEFAULT_AUTO_MAX,
                  auto_interval_ms=DEFAULT_AUTO_INTERVAL_MS,
-                 sensor=None):
+                 sensor=None, spectrum=None,
+                 spectrum_grace_ms=DEFAULT_SPECTRUM_GRACE_MS):
         self.display = display if display is not None else Display()
         self.ring = ring if ring is not None else RingAnimator()
         self.date_ms = _int(date_ms, "date_ms", 1, None)
@@ -128,6 +135,13 @@ class UiCore:
             auto_interval_ms, "auto_interval_ms", 1, None)
         self.auto_enabled = bool(auto)
         self._sensor = sensor
+        self.spectrum = spectrum
+        self.spectrum_grace_ms = _int(
+            spectrum_grace_ms, "spectrum_grace_ms", 0, None)
+        self._spectrum_started = False
+        self._spectrum_last_need = None
+        self._spectrum_retry_at = 0
+        self._spectrum_restart_at = 0
         self._auto_last = None
         self._auto_lux = None
         self.auto_error = None
@@ -231,7 +245,7 @@ class UiCore:
             self._auto_lux = (self._auto_lux * 3 + value) / 4.0
         target = auto_target(
             self._auto_lux, self.auto_min, self.auto_max)
-        if force or abs(target - self.global_brightness) >= 2:
+        if force or abs(target - self.global_brightness) >= AUTO_DEADBAND:
             self.global_brightness = target
             self._apply_brightness()
             self._refresh_display()
@@ -251,6 +265,10 @@ class UiCore:
             raise
         self._opened = True
         self._now_ms = _int(now_ms, "now_ms", 0, None)
+        if self.spectrum is not None:
+            setter = getattr(self.ring, "set_bands", None)
+            if callable(setter):
+                setter(self.spectrum)
         self._apply_brightness()
         self.set_mode("base", now_ms=self._now_ms, now=now)
         if self.auto_enabled:
@@ -260,6 +278,19 @@ class UiCore:
     def close(self):
         if not self._opened:
             return True
+        if self.spectrum is not None:
+            for name in ("close", "stop"):
+                closer = getattr(self.spectrum, name, None)
+                if callable(closer):
+                    try:
+                        closer()
+                    except Exception:
+                        pass
+                    break
+        self._spectrum_started = False
+        self._spectrum_last_need = None
+        self._spectrum_retry_at = 0
+        self._spectrum_restart_at = 0
         try:
             self.ring.close()
         finally:
@@ -270,7 +301,7 @@ class UiCore:
     # --- режимы ----------------------------------------------------
 
     def set_mode(self, mode, lease_ms=None, now_ms=None, now=None):
-        """Переключить режим; оверлей сбрасывается."""
+        """Переключить режим; активный оверлей дисплея живёт до TTL."""
         self._require()
         if mode not in MODES:
             raise UiError("неизвестный режим UI: {}".format(mode))
@@ -286,10 +317,15 @@ class UiCore:
                 lease = _int(lease_ms, "lease_ms", 0, None)
         self.mode = mode
         self._mode_until = now_ms + lease if lease else None
-        self._clear_overlay()
+        if (self._overlay is not None
+                and (self._overlay_until is None
+                     or now_ms >= self._overlay_until)):
+            self._clear_overlay()
         self._reset_clock()
         self.ring.set_mode(mode)
-        self._draw(now)
+        if self._overlay is None:
+            self._draw(now)
+        self._spectrum_tick(now_ms)
         return mode
 
     def show(self, mode, now=None):
@@ -352,7 +388,7 @@ class UiCore:
             self._draw()
 
     def show_date(self, now_ms=None, now=None, ttl_ms=None):
-        """Показать дату `ММ.ДД` на `ttl_ms` и вернуться к режиму."""
+        """Показать дату `ДД.ММ` на `ttl_ms` и вернуться к режиму."""
         self._require()
         now_ms = self._now(now_ms)
         if ttl_ms is None:
@@ -571,6 +607,83 @@ class UiCore:
             self.display.colon(True, True, value)
             self._clock_colon_step = step
 
+    def _spectrum_mode(self, mode):
+        config = RING_MODES.get(mode)
+        return bool(config and config.get("effect") == "spectrum")
+
+    def _spectrum_tick(self, now_ms):
+        """Включить/выключить захват по текущему и постоянному режиму."""
+        if self.spectrum is None:
+            return
+        need = (self._spectrum_mode(self.mode)
+                or self._spectrum_mode(self.persistent))
+        if need:
+            self._spectrum_last_need = now_ms
+            if (not self._spectrum_started
+                    and now_ms >= self._spectrum_retry_at):
+                start = getattr(self.spectrum, "start", None)
+                started = False
+                if callable(start):
+                    try:
+                        started = bool(start())
+                    except Exception:
+                        started = False
+                if started:
+                    self._spectrum_started = True
+                    self._spectrum_retry_at = 0
+                    self._spectrum_restart_at = (
+                        now_ms + SPECTRUM_RESTART_MS)
+                else:
+                    self._spectrum_retry_at = now_ms + SPECTRUM_RETRY_MS
+            if (self._spectrum_started
+                    and now_ms >= self._spectrum_restart_at):
+                getter = getattr(self.spectrum, "state", None)
+                state = None
+                if callable(getter):
+                    try:
+                        state = getter()
+                    except Exception:
+                        state = None
+                if state == 3:
+                    restart = getattr(self.spectrum, "restart", None)
+                    restarted = False
+                    if callable(restart):
+                        try:
+                            restarted = bool(restart())
+                        except Exception:
+                            restarted = False
+                    self._spectrum_started = restarted
+                    if restarted:
+                        self._spectrum_restart_at = (
+                            now_ms + SPECTRUM_RESTART_MS)
+                    else:
+                        self._spectrum_retry_at = (
+                            now_ms + SPECTRUM_RETRY_MS)
+                        self._spectrum_restart_at = 0
+                else:
+                    self._spectrum_restart_at = (
+                        now_ms + SPECTRUM_RESTART_MS)
+            return
+        if not self._spectrum_started:
+            self._spectrum_last_need = None
+            self._spectrum_retry_at = 0
+            self._spectrum_restart_at = 0
+            return
+        if self._spectrum_last_need is None:
+            self._spectrum_last_need = now_ms
+        if now_ms - self._spectrum_last_need < self.spectrum_grace_ms:
+            return
+        stop = getattr(self.spectrum, "stop", None)
+        if callable(stop):
+            try:
+                stop()
+            except Exception:
+                pass
+        self._spectrum_started = False
+        self._spectrum_last_need = None
+        self._spectrum_retry_at = 0
+        self._spectrum_restart_at = 0
+
     def tick(self, now_ms, now=None):
         """Один шаг: часы, оверлей, lease и кадр кольца."""
         self._require()
@@ -590,6 +703,7 @@ class UiCore:
             self._draw_clock(now)
         elif self._face_transition is not None:
             self._draw_face_transition()
+        self._spectrum_tick(now_ms)
         self.ring.tick(now_ms)
         return self.mode
 
@@ -599,6 +713,14 @@ class UiCore:
         display = getattr(self.display, "info", None)
         ring = getattr(self.ring, "info", None)
         ring_info = ring() if callable(ring) else None
+        spectrum_info = None
+        if self.spectrum is not None:
+            getter = getattr(self.spectrum, "info", None)
+            if callable(getter):
+                try:
+                    spectrum_info = getter()
+                except Exception:
+                    spectrum_info = None
         return {
             "mode": self.mode,
             "persistent": self.persistent,
@@ -623,4 +745,7 @@ class UiCore:
             "ring": ring_info,
             "phase": (ring_info or {}).get("phase"),
             "dither": (ring_info or {}).get("dither"),
+            "spectrum": spectrum_info,
+            "spectrum_started": self._spectrum_started,
+            "spectrum_last_need": self._spectrum_last_need,
         }

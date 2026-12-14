@@ -123,17 +123,21 @@ class Speech:
             self._ww.stop()
         return event
 
-    def capture(self, max_seconds=None):
+    def capture(self, max_seconds=None, cancel=None):
         """Записать и распознать вопрос; после - снова слушать фразу."""
         self._require()
         seconds = self.max_seconds if max_seconds is None else _max_seconds(
             max_seconds)
+        options = {
+            "max_seconds": seconds,
+            "threshold_db": self.asr_threshold_db,
+            "min_speech": self.asr_min_speech,
+            "until_silence": self.asr_silence,
+        }
+        if cancel is not None:
+            options["cancel"] = cancel
         try:
-            text = self._asr.listen(
-                max_seconds=seconds,
-                threshold_db=self.asr_threshold_db,
-                min_speech=self.asr_min_speech,
-                until_silence=self.asr_silence)
+            text = self._asr.listen(**options)
             if not text:
                 status_getter = getattr(self._asr, "status", None)
                 if callable(status_getter):
@@ -146,6 +150,12 @@ class Speech:
                         pass
             return text
         except Exception as exc:
+            try:
+                from micro_asr.errors import AsrCancelled
+            except Exception:
+                AsrCancelled = ()
+            if isinstance(exc, AsrCancelled):
+                raise
             raise AgentError("распознавание: {}".format(exc))
         finally:
             try:
