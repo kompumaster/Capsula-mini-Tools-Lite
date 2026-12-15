@@ -39,9 +39,9 @@ def apply(tree: TarTree, ask: Ask | None = None) -> None:
         return
     data = _file(tree, PATH)
     mode = tree.mode(PATH) or 0o755
-    tree.remove(PATH)
     if not tree.exists(BACKUP):
         tree.add(BACKUP, data, mode)
+    tree.remove(PATH)
 
 
 def remove(tree: TarTree, ask: Ask | None = None) -> None:
@@ -50,9 +50,9 @@ def remove(tree: TarTree, ask: Ask | None = None) -> None:
         return
     data = _file(tree, BACKUP)
     mode = tree.mode(BACKUP) or 0o755
-    tree.remove(BACKUP)
     if not tree.exists(PATH):
         tree.add(PATH, data, mode)
+    tree.remove(BACKUP)
 
 
 def detect(tree: TarTree) -> tuple[str, dict[str, str]]:
