@@ -7,13 +7,15 @@
 
 | Файл | Что | Размер | SHA-256 |
 |---|---|---:|---|
-| `mkfs.ubifs_tar` | Linux x86-64, `--tar`, zlib/lzo/zstd | 334 664 | `c426898f827bb91560434fe13de3ca8027432deb19947d38783be7e1fe813e70` |
+| `mkfs.ubifs_tar` | Linux x86-64 (baseline), `--tar`, zlib/lzo/zstd | 334 584 | `fabc9fcf881e64c4e18e9547c82cdbb6f7d19ebe677aecf794520183f06078b1` |
 | `mkfs.ubifs_tar.exe` | Windows x86-64, `--tar`, zlib/lzo/zstd | 996 366 | `c825d45384da5895be76376589870be2150ec6e3d4a8bfe4d001d1fd566a6261` |
 
 Источник: `https://github.com/kompumaster/mtd-utils-tar`,
-ветка `tar-mode`, коммит `f5085113912eebe1795663642adfdd35ddb3f3d9`. Сборка - `win32/build-linux.sh`
+ветка `tar-mode`, тег `v2.3.1-tar.2` (коммит
+`2feb60975edca6b0afcd0def9dd000ac177b555f`). Сборка - `win32/build-linux.sh`
 и `win32/build-mingw.sh`; бинарники очищены `strip`, debug-информации
-и локальных путей сборки в них нет.
+и локальных путей сборки в них нет. Linux-бинарник собран под baseline
+x86-64 (SSE2), без требования x86-64-v4.
 
 ## Режимы
 
@@ -27,6 +29,8 @@
 ## Зависимости
 
 - Linux: `libz.so.1`, `liblzo2.so.2`, `libzstd.so.1`, `libuuid.so.1`;
+  набор инструкций - baseline x86-64 (SSE2), максимальная требуемая
+  версия glibc - 2.38;
 - Windows: только UCRT (Windows 10 и новее), MinGW-библиотеки
   вкомпилированы статически.
 
