@@ -24,7 +24,7 @@
 | [`micro_ww`](micro_ww/README.md) | 0.1.1 | локальное распознавание ключевой фразы без сети |
 | [`micro_asr`](micro_asr/README.md) | 0.2.2 | распознавание речи через Yandex SpeechKit, запись с микрофона и отмена записи |
 | [`micro_tts`](micro_tts/README.md) | 0.4.0 | синтез речи (Edge TTS), MP3-плеер и кэш |
-| [`micro_llm`](micro_llm/README.md) | 0.1.4 | ответы через DeepSeek, OpenAI-совместимый сервис или `fake` |
+| [`micro_llm`](micro_llm/README.md) | 0.1.5 | ответы через DeepSeek, OpenAI-совместимый сервис, удалённый OpenCode или `fake` |
 | [`micro_ui`](micro_ui/README.md) | 0.4.1 | отдельный процесс дисплея и кольца: часы, смайлы, оверлеи, спектр музыки |
 | [`micro_radio`](micro_radio/README.md) | 0.9.3 | каталог станций, поиск, выбор, исключение и недоступность станций |
 | [`micro_player`](micro_player/README.md) | 0.17.1 | отдельный процесс плеера: потоки по URL, файлы, HLS, метаданные трека |
@@ -89,7 +89,9 @@
 ## Настройки и файлы в `/home`
 
 - `/home/.env` - ключи `YANDEX_API`, `OAI_LLM_API`, `OAI_LLM_URL`,
-  `OAI_LLM_MODEL`.
+  `OAI_LLM_MODEL`; для движка `opencode` - `OPENCODE_URL`,
+  `OPENCODE_PASSWORD`, `OPENCODE_MODEL` (и при необходимости
+  `OPENCODE_USER`, `OPENCODE_PROVIDER`).
 - `/home/system.txt` - системный промпт для LLM.
 - `/home/a_settings.ini` - настройки помощника: фраза-активация, ASR,
   TTS, яркость, кнопки, радио и плеер.

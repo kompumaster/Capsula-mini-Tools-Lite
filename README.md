@@ -161,7 +161,8 @@ Enter; пункт `10` доступен. В строке каждого пунк
 в [core/bins/config/README.md](core/bins/config/README.md).
 
 - `/home/.env` - ключи `YANDEX_API`, `OAI_LLM_API`, `OAI_LLM_URL`,
-  `OAI_LLM_MODEL`.
+  `OAI_LLM_MODEL`; для движка `opencode` - `OPENCODE_URL`,
+  `OPENCODE_PASSWORD`, `OPENCODE_MODEL`.
 - `/home/a_settings.ini` - настройки помощника: фраза-активация, ASR,
   TTS, яркость, кнопки, радио и плеер.
 - `/home/system.txt` - системный промпт для LLM.
@@ -185,8 +186,8 @@ Enter; пункт `10` доступен. В строке каждого пунк
   - `micro_asr` - распознавание речи (Yandex SpeechKit), отмена
     записи;
   - `micro_tts` - синтез речи (Edge TTS);
-  - `micro_llm` - ответы через DeepSeek, OpenAI-совместимый сервис
-    или локальный `fake`.
+  - `micro_llm` - ответы через DeepSeek, OpenAI-совместимый сервис,
+    удалённый OpenCode или локальный `fake`.
 - **Радио и музыка:**
   - `micro_radio` - каталог станций из m3u, поиск, исключение,
     последняя станция;

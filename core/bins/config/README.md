@@ -23,7 +23,21 @@
 - `OAI_LLM_MODEL` - имя модели.
 
 Для движка `deepseek` в `/home/.env` дополнительно задаются
-`DEEPSEEK` и `DS_MODEL`. Подробнее о движках -
+`DEEPSEEK` и `DS_MODEL`.
+
+Для движка `opencode` (удалённый сервер OpenCode) задаются:
+
+- `OPENCODE_URL` - полный адрес сервера, например
+  `http://10.115.0.2:49374`;
+- `OPENCODE_PASSWORD` - пароль Basic auth;
+- `OPENCODE_MODEL` - id модели или `provider/id`;
+- `OPENCODE_PROVIDER` - провайдер модели (необязательно: движок сам
+  спросит `/api/model`);
+- `OPENCODE_USER` - пользователь Basic auth, по умолчанию `opencode`.
+
+Движок выбирается в `[llm] engine` файла `/home/a_settings.ini`:
+`opencode` - через удалённый OpenCode, `openai` или `deepseek` -
+напрямую к LLM-сервису. Подробнее о движках и переключении -
 [README micro_llm](../micro_p_libs/micro_llm/README.md).
 
 Ключи можно вписать в `config/example.env` до применения патча

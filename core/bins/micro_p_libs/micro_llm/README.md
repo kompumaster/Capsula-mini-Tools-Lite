@@ -5,9 +5,10 @@
 ответа. Библиотека ничего не знает про распознавание речи, озвучку и
 железо.
 
-Версия 0.1.4. Движки: `openai` (любой OpenAI-совместимый сервис,
+Версия 0.1.5. Движки: `openai` (любой OpenAI-совместимый сервис,
 используется в [`micro_agent`](../micro_agent/README.md) по умолчанию),
-`deepseek` (REST `api.deepseek.com`) и `fake` (эхо, без сети).
+`deepseek` (REST `api.deepseek.com`), `opencode` (удалённый сервер
+OpenCode) и `fake` (эхо, без сети).
 
 ## Что умеет
 
@@ -16,6 +17,8 @@
 - Помнить контекст диалога с ограничением по времени и длине.
 - Использовать системный промпт строкой или из файла.
 - Подключать свои движки через реестр.
+- Переключать движок на ходу между `opencode` и прямым LLM
+  (`switch_engine`).
 - Работать без сети и ключей через движок `fake`.
 - Разбирать ошибки сервиса по HTTP-кодам.
 - Импортироваться без обращения к сети и железу.
@@ -80,6 +83,21 @@ DEEPSEEK=...
 DS_MODEL=deepseek-flash
 ```
 
+Для движка `opencode` (удалённый сервер OpenCode):
+
+```sh
+OPENCODE_URL=http://10.115.0.2:49374
+OPENCODE_PASSWORD=...
+OPENCODE_MODEL=qwen4-35b-a3b-ud-iq4_xs
+OPENCODE_PROVIDER=strata          # можно не задавать: движок спросит сервер
+```
+
+Пользователь Basic-авторизации по умолчанию `opencode`, меняется
+переменной `OPENCODE_USER`. Адрес можно передать с префиксом пути;
+хвостовой `/` не мешает. Если `OPENCODE_MODEL` не задана, используется
+модель сервера по умолчанию. Модель можно записать и как
+`provider/id`, например `strata/qwen4-35b-a3b-ud-iq4_xs`.
+
 Ключ также можно передать параметром `api_key` или через `key_file`.
 
 ## Движки
@@ -88,6 +106,7 @@ DS_MODEL=deepseek-flash
 |---|---|
 | `openai` | любой OpenAI-совместимый сервис `POST /chat/completions`; движок по умолчанию в агенте |
 | `deepseek` | REST `https://api.deepseek.com/chat/completions` с заголовком `Authorization: Bearer` |
+| `opencode` | удалённый сервер OpenCode: `POST /api/experimental/generate/text`, Basic auth |
 | `fake` | отвечает `эхо: <последняя реплика>`, работает без сети |
 
 ### `openai`
@@ -128,6 +147,63 @@ llm.open(model="deepseek-flash", max_tokens=650)
 
 Ошибки сервиса разбираются по коду: 401 - ключ не принят, 429 -
 превышен лимит, 402 - недостаточно средств и т. п.
+
+### `opencode`
+
+```python
+llm = LlmClient(engine="opencode")
+llm.open(timeout=30)
+try:
+    print(llm.ask("Привет"))
+finally:
+    llm.close()
+```
+
+Параметры `open()`:
+
+| Параметр | По умолчанию | Смысл |
+|---|---|---|
+| `url` | `OPENCODE_URL` | полный адрес сервера OpenCode |
+| `password` | `OPENCODE_PASSWORD` | пароль Basic auth |
+| `user` | `opencode` | пользователь Basic auth |
+| `model` | `OPENCODE_MODEL` | id модели или `provider/id`; пусто - модель сервера |
+| `provider` | `OPENCODE_PROVIDER` | провайдер модели |
+| `timeout` | 30 с | таймаут запроса |
+| `retries` | 1 | повторы при сетевой ошибке |
+| `retry_delay` | 0.5 с | пауза между повторами |
+| `key_file` | `/home/.env` | файл с `OPENCODE_*`, если не заданы опции/окружение |
+
+`generate/text` не потоковый: `stream()` отдаёт весь ответ одним
+куском. `max_tokens`, `temperature` и `thinking` этому движку не
+передаются. Сообщения диалога движок собирает в один `prompt`:
+системный промпт, затем реплики `Пользователь:` и `Ассистент:`.
+
+Как и у `openai`, при ошибке настройки или запроса движок возвращает
+текст ошибки как ответ и помечает `last_error`; в историю сессии такой
+ответ не попадает.
+
+### Переключение движков
+
+Движок выбирается секцией `[llm]` в `/home/a_settings.ini`:
+
+```ini
+[llm]
+engine=opencode   ; удалённый OpenCode
+; engine=openai   ; напрямую OpenAI-совместимый сервис
+; engine=deepseek ; напрямую DeepSeek
+```
+
+После правки перезапустите агент
+(`/etc/init.d/S99micro_agent.sh restart`). В коде переключиться можно
+без пересоздания клиента; системный промпт и история сохраняются:
+
+```python
+llm = LlmClient(engine="opencode", system="Отвечай кратко.")
+llm.open()
+llm.ask("Привет")
+llm.switch_engine("openai", max_tokens=650)
+llm.ask("Как дела?")
+```
 
 ### `fake`
 
@@ -174,6 +250,7 @@ llm = LlmClient(engine="myservice")
 | Вызов | Что делает |
 |---|---|
 | `open(model=None, **options)` | открыть движок и создать сессию |
+| `switch_engine(engine, model=None, **options)` | переключить движок, сохранив сессию |
 | `ask(text)` | вопрос -> ответ; история пополняется |
 | `stream(text)` | генератор кусков ответа; история - после полного ответа |
 | `reset()` | забыть историю, системный промпт остаётся |
@@ -232,7 +309,7 @@ micro_llm/
   session.py       история, TTL, обрезка
   errors.py        LlmError
   engine/          интерфейс движка и реестр
-  engines/         openai, deepseek, fake
-  net/             http (TLS) и sse-разбор
+  engines/         openai, deepseek, opencode, fake
+  net/             http (GET/POST, TLS) и sse-разбор
   text/system.py   чтение системного промпта
 ```

@@ -56,6 +56,15 @@ class LlmClient:
         self._opened = True
         return self
 
+    def switch_engine(self, engine, model=None, **options):
+        """Переключить движок, сохранив системный промпт и историю."""
+        if self._opened:
+            self.close()
+        self._engine = None
+        self._manager = False
+        self.engine_spec = engine
+        return self.open(model=model, **options)
+
     def _require(self):
         if not self._opened:
             raise LlmError("LLM-клиент не открыт")
