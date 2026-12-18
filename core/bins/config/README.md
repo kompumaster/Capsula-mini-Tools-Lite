@@ -33,7 +33,11 @@
 - `OPENCODE_MODEL` - id модели или `provider/id`;
 - `OPENCODE_PROVIDER` - провайдер модели (необязательно: движок сам
   спросит `/api/model`);
-- `OPENCODE_USER` - пользователь Basic auth, по умолчанию `opencode`.
+- `OPENCODE_USER` - пользователь Basic auth, по умолчанию `opencode`;
+- `OPENCODE_AGENT` - агент OpenCode, по умолчанию `build`;
+- `OPENCODE_ALLOW` - разрешённые действия через запятую (например
+  `home-assistant_*`); остальные запрещаются в сессии, а Code Mode
+  отключается.
 
 Движок выбирается в `[llm] engine` файла `/home/a_settings.ini`:
 `opencode` - через удалённый OpenCode, `openai` или `deepseek` -

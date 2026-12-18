@@ -1,6 +1,14 @@
 """OpenCode: удалённый сервер OpenCode как LLM-движок.
 
-Запрос идёт в `POST /api/experimental/generate/text` с Basic-авторизацией.
+Каждый запрос идёт через сессию OpenCode: агент получает инструменты
+(включая MCP-серверы), выполняет их и возвращает финальный текст.
+
+- `POST /api/session` - создать сессию с нужной моделью;
+- `POST /api/session/{id}/prompt` - отправить сообщение;
+- `POST /api/experimental/session/{id}/wait` - дождаться завершения;
+- `GET /api/session/{id}/message?type=assistant` - взять ответ;
+- `DELETE /api/session/{id}` - удалить временную сессию.
+
 Настройки берутся из окружения или `/home/.env`:
 
 - `OPENCODE_URL` - полный адрес сервера, например
@@ -9,7 +17,11 @@
 - `OPENCODE_USER` - пользователь Basic auth, по умолчанию `opencode`;
 - `OPENCODE_PROVIDER` - провайдер модели, например `strata`;
 - `OPENCODE_MODEL` - id модели, например `qwen4-35b-a3b-ud-iq4_xs`;
-  можно задать как `provider/id`.
+  можно задать как `provider/id`;
+- `OPENCODE_AGENT` - агент OpenCode, по умолчанию серверный `build`;
+- `OPENCODE_ALLOW` - список разрешённых действий через запятую, например
+  `home-assistant_*`; остальные действия (включая Code Mode `execute`)
+  запрещаются в сессии.
 
 Если модель задана без провайдера, движок узнаёт провайдера через
 `GET /api/model`. Без `OPENCODE_MODEL` используется модель сервера по
@@ -32,10 +44,14 @@ PASSWORD_NAMES = ("OPENCODE_PASSWORD",)
 USER_NAMES = ("OPENCODE_USER",)
 MODEL_NAMES = ("OPENCODE_MODEL",)
 PROVIDER_NAMES = ("OPENCODE_PROVIDER",)
+AGENT_NAMES = ("OPENCODE_AGENT",)
+ALLOW_NAMES = ("OPENCODE_ALLOW",)
 DEFAULT_KEY_FILE = "/home/.env"
 DEFAULT_USER = "opencode"
 
-GENERATE_PATH = "/api/experimental/generate/text"
+SESSION_PATH = "/api/session"
+WAIT_PATH = "/api/experimental/session/{}/wait"
+MESSAGES_SUFFIX = "/message?type=assistant&order=desc&limit=5"
 MODEL_PATH = "/api/model"
 
 DEFAULT_TIMEOUT = 30.0
@@ -267,6 +283,8 @@ class OpenCodeEngine(Engine):
         Engine.__init__(self)
         self.model_name = None
         self.provider = None
+        self.agent_name = None
+        self.allow = []
         self.host = None
         self.port = None
         self.prefix = ""
@@ -287,6 +305,8 @@ class OpenCodeEngine(Engine):
         self._model_cache = None
         self.model_name = None
         self.provider = None
+        self.agent_name = None
+        self.allow = []
         self._auth = None
         self.calls = 0
         self.last_usage = None
@@ -354,6 +374,29 @@ class OpenCodeEngine(Engine):
                 self.provider = _text(provider, "provider")
             except LlmError as exc:
                 problems.append(str(exc))
+        agent = _pick(options, "agent", AGENT_NAMES, key_file)
+        if agent is not None:
+            try:
+                self.agent_name = _text(agent, "agent")
+            except LlmError as exc:
+                problems.append(str(exc))
+        allow = options.get("allow")
+        if allow is None:
+            allow = _pick({}, "allow", ALLOW_NAMES, key_file)
+        if allow is not None:
+            try:
+                if isinstance(allow, str):
+                    self.allow = [
+                        item.strip() for item in allow.split(",")
+                        if item.strip()]
+                elif isinstance(allow, (list, tuple)):
+                    self.allow = [
+                        _text(item, "allow") for item in allow]
+                else:
+                    raise LlmError(
+                        "allow должен быть строкой или списком")
+            except LlmError as exc:
+                problems.append(str(exc))
 
         if problems:
             self._config_error = "OpenCode: " + "; ".join(problems)
@@ -391,6 +434,43 @@ class OpenCodeEngine(Engine):
                 "OpenCode: неверная модель {!r}".format(value))
         return {"id": model, "providerID": provider}
 
+    def _request(self, method, path, data=None):
+        """HTTP-запрос к OpenCode с повторами при сетевых ошибках и 5xx."""
+        headers = self._headers()
+        body = b""
+        if data is not None:
+            body = json.dumps(data).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        attempt = 0
+        while True:
+            try:
+                if method == "GET":
+                    status, _headers, payload = self._transport.get(
+                        self.host, path, headers=headers,
+                        timeout=self.timeout, secure=self.secure,
+                        port=self.port)
+                elif method == "DELETE":
+                    status, _headers, payload = self._transport.delete(
+                        self.host, path, headers=headers,
+                        timeout=self.timeout, secure=self.secure,
+                        port=self.port)
+                else:
+                    status, _headers, payload = self._transport.post(
+                        self.host, path, body, headers=headers,
+                        timeout=self.timeout, secure=self.secure,
+                        port=self.port)
+            except LlmError as exc:
+                if attempt >= self.retries or not _network_error(exc):
+                    raise
+                attempt += 1
+                self._pause()
+                continue
+            if status >= 500 and attempt < self.retries:
+                attempt += 1
+                self._pause()
+                continue
+            return status, payload
+
     def _resolve_model(self):
         raw = self.model_name
         if not raw:
@@ -408,18 +488,10 @@ class OpenCodeEngine(Engine):
             self._model_cache = self._split_model(raw)
             return self._model_cache
         path = _endpoint(self.prefix, MODEL_PATH)
-        try:
-            status, _headers, payload = self._transport.get(
-                self.host, path, headers=self._headers(),
-                timeout=self.timeout, secure=self.secure, port=self.port)
-        except LlmError:
-            raise
+        status, payload = self._request("GET", path)
         if status != 200:
             self._raise_status(status, payload)
-        try:
-            data = json.loads(payload.decode("utf-8"))
-        except Exception:
-            raise LlmError("OpenCode: не разобрать список моделей")
+        data = self._parse_json(payload, "не разобрать список моделей")
         items = data.get("data") if isinstance(data, dict) else None
         if isinstance(items, list):
             for item in items:
@@ -435,12 +507,14 @@ class OpenCodeEngine(Engine):
         raise LlmError(
             "OpenCode: модель {} не найдена на сервере".format(raw))
 
-    def _payload(self, messages):
-        result = {"prompt": _render_prompt(messages)}
-        ref = self._resolve_model()
-        if ref is not None:
-            result["model"] = ref
-        return result
+    def _parse_json(self, body, message):
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except Exception:
+            raise LlmError("OpenCode: " + message)
+        if not isinstance(data, dict):
+            raise LlmError("OpenCode: " + message)
+        return data
 
     def _raise_status(self, status, body):
         detail = _error_text(body)
@@ -453,23 +527,84 @@ class OpenCodeEngine(Engine):
             message = "{}: {}".format(message, detail)
         raise LlmError(message)
 
-    def _answer(self, status, body):
-        if status == 200:
-            try:
-                data = json.loads(body.decode("utf-8"))
-            except Exception:
-                raise LlmError("OpenCode: не разобрать ответ")
-            if not isinstance(data, dict):
-                raise LlmError("OpenCode: не разобрать ответ")
-            payload = data.get("data")
-            if not isinstance(payload, dict):
-                raise LlmError("OpenCode: не разобрать ответ")
-            text = payload.get("text")
-            self.last_usage = payload.get("tokens")
-            if not isinstance(text, str) or not text.strip():
-                raise LlmError("OpenCode: пустой ответ")
-            return text.strip()
-        self._raise_status(status, body)
+    def _create_session(self):
+        payload = {"title": "micro_agent"}
+        ref = self._resolve_model()
+        if ref is not None:
+            payload["model"] = ref
+        if self.agent_name:
+            payload["agent"] = self.agent_name
+        if self.allow:
+            permissions = [
+                {"action": "*", "resource": "*", "effect": "deny"}]
+            for action in self.allow:
+                permissions.append({
+                    "action": action, "resource": "*",
+                    "effect": "allow"})
+            payload["permissions"] = permissions
+        path = _endpoint(self.prefix, SESSION_PATH)
+        status, body = self._request("POST", path, payload)
+        if status != 200:
+            self._raise_status(status, body)
+        data = self._parse_json(body, "не разобрать ответ сессии")
+        item = data.get("data")
+        sid = item.get("id") if isinstance(item, dict) else None
+        if not isinstance(sid, str) or not sid.strip():
+            raise LlmError("OpenCode: сессия без id")
+        return sid.strip()
+
+    def _prompt(self, session_id, text):
+        path = _endpoint(
+            self.prefix, SESSION_PATH + "/" + session_id + "/prompt")
+        status, body = self._request("POST", path, {"text": text})
+        if status != 200:
+            self._raise_status(status, body)
+
+    def _wait(self, session_id):
+        path = _endpoint(
+            self.prefix, WAIT_PATH.format(session_id))
+        status, body = self._request("POST", path, {})
+        if status not in (200, 204):
+            self._raise_status(status, body)
+
+    def _answer(self, session_id):
+        path = _endpoint(
+            self.prefix,
+            SESSION_PATH + "/" + session_id + MESSAGES_SUFFIX)
+        status, body = self._request("GET", path)
+        if status != 200:
+            self._raise_status(status, body)
+        data = self._parse_json(body, "не разобрать ответ")
+        items = data.get("data")
+        if not isinstance(items, list):
+            raise LlmError("OpenCode: не разобрать ответ")
+        for message in items:
+            if not isinstance(message, dict):
+                continue
+            content = message.get("content")
+            if not isinstance(content, list):
+                continue
+            parts = []
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") != "text":
+                    continue
+                text = part.get("text")
+                if isinstance(text, str) and text.strip():
+                    parts.append(text.strip())
+            if parts:
+                self.last_usage = message.get("tokens")
+                return " ".join(parts)
+        raise LlmError("OpenCode: пустой ответ")
+
+    def _delete_session(self, session_id):
+        path = _endpoint(
+            self.prefix, SESSION_PATH + "/" + session_id)
+        try:
+            self._request("DELETE", path)
+        except Exception:
+            pass
 
     def _pause(self):
         if self.retry_delay > 0:
@@ -482,38 +617,25 @@ class OpenCodeEngine(Engine):
         if self._config_error:
             self.last_error = self._config_error
             return self._config_error
+        session_id = None
         try:
             items = check_messages(messages)
-            payload = self._payload(items)
-            body = json.dumps(payload).encode("utf-8")
-            headers = self._headers("application/json")
-            headers["Content-Type"] = "application/json"
-            path = _endpoint(self.prefix, GENERATE_PATH)
-            attempt = 0
-            while True:
-                try:
-                    status, _headers, data = self._transport.post(
-                        self.host, path, body, headers=headers,
-                        timeout=self.timeout, secure=self.secure,
-                        port=self.port)
-                except LlmError as exc:
-                    if attempt >= self.retries or not _network_error(exc):
-                        raise
-                    attempt += 1
-                    self._pause()
-                    continue
-                if status >= 500 and attempt < self.retries:
-                    attempt += 1
-                    self._pause()
-                    continue
-                self.calls += 1
-                return self._answer(status, data)
+            prompt = _render_prompt(items)
+            session_id = self._create_session()
+            self._prompt(session_id, prompt)
+            self._wait(session_id)
+            text = self._answer(session_id)
+            self.calls += 1
+            return text
         except LlmError as exc:
             self.last_error = _failure(exc)
             return self.last_error
+        finally:
+            if session_id is not None:
+                self._delete_session(session_id)
 
     def stream(self, messages):
-        """Ответ одним куском: OpenCode `generate/text` не потоковый."""
+        """Ответ одним куском: сессия OpenCode возвращает итоговый текст."""
         text = self.complete(messages)
         if text:
             yield text

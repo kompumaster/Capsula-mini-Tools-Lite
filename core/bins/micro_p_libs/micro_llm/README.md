@@ -90,6 +90,8 @@ OPENCODE_URL=http://10.115.0.2:49374
 OPENCODE_PASSWORD=...
 OPENCODE_MODEL=qwen4-35b-a3b-ud-iq4_xs
 OPENCODE_PROVIDER=strata          # можно не задавать: движок спросит сервер
+OPENCODE_AGENT=build              # можно не задавать: агент сервера
+OPENCODE_ALLOW=home-assistant_*   # только разрешённые MCP/инструменты
 ```
 
 Пользователь Basic-авторизации по умолчанию `opencode`, меняется
@@ -106,7 +108,7 @@ OPENCODE_PROVIDER=strata          # можно не задавать: движо
 |---|---|
 | `openai` | любой OpenAI-совместимый сервис `POST /chat/completions`; движок по умолчанию в агенте |
 | `deepseek` | REST `https://api.deepseek.com/chat/completions` с заголовком `Authorization: Bearer` |
-| `opencode` | удалённый сервер OpenCode: `POST /api/experimental/generate/text`, Basic auth |
+| `opencode` | удалённый сервер OpenCode: сессия агента с tools/MCP, Basic auth |
 | `fake` | отвечает `эхо: <последняя реплика>`, работает без сети |
 
 ### `openai`
@@ -168,12 +170,30 @@ finally:
 | `user` | `opencode` | пользователь Basic auth |
 | `model` | `OPENCODE_MODEL` | id модели или `provider/id`; пусто - модель сервера |
 | `provider` | `OPENCODE_PROVIDER` | провайдер модели |
-| `timeout` | 30 с | таймаут запроса |
+| `agent` | `OPENCODE_AGENT` или `build` | агент OpenCode |
+| `allow` | `OPENCODE_ALLOW` | разрешённые действия через запятую; остальные запрещены |
+| `timeout` | 30 с | таймаут каждого HTTP-запроса |
 | `retries` | 1 | повторы при сетевой ошибке |
 | `retry_delay` | 0.5 с | пауза между повторами |
 | `key_file` | `/home/.env` | файл с `OPENCODE_*`, если не заданы опции/окружение |
 
-`generate/text` не потоковый: `stream()` отдаёт весь ответ одним
+Каждый вопрос выполняется через временную сессию OpenCode:
+`POST /api/session` → `POST /api/session/{id}/prompt` →
+`POST /api/experimental/session/{id}/wait` →
+`GET /api/session/{id}/message?type=assistant` → `DELETE /api/session/{id}`.
+Поэтому агенту OpenCode доступны инструменты и MCP-серверы. Сессия
+удаляется после ответа, в том числе при ошибке.
+
+Если задан `OPENCODE_ALLOW` (например `home-assistant_*`), при создании
+сессии добавляются правила: запретить всё, затем разрешить только
+указанные действия. Это отключает Code Mode (`execute`) и оставляет
+модели только нужные MCP-инструменты, что заметно ускоряет ответ
+локальной модели. Для голосового помощника с Home Assistant полезно
+добавить в системный промпт подсказку вызывать `intent__HassTurnOn` /
+`intent__HassTurnOff` с `area` и `domain ["light", "switch"]` сразу, без
+предварительной проверки состояния.
+
+Ответ сессии не потоковый: `stream()` отдаёт весь итоговый текст одним
 куском. `max_tokens`, `temperature` и `thinking` этому движку не
 передаются. Сообщения диалога движок собирает в один `prompt`:
 системный промпт, затем реплики `Пользователь:` и `Ассистент:`.
