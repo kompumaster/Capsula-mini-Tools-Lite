@@ -192,10 +192,24 @@ class Agent:
             name=ERROR_TASK)
         print("RECOVER in", delay)
 
+    def _error_signal(self):
+        """Короткий звук ошибки, если подключён аудиомодуль."""
+        audio = self.services.get("audio")
+        function = getattr(audio, "error", None)
+        if not callable(function):
+            return False
+        try:
+            function()
+        except Exception as exc:
+            print("ERROR sound", type(exc).__name__, str(exc))
+            return False
+        return True
+
     def _dispatch(self, commands):
         for item in commands:
             if item["name"] == CMD_ERROR:
                 self._schedule_error_recovery(item.get("data") or {})
+                self._error_signal()
             handler = self.handlers.get(item["name"])
             if handler is None:
                 continue

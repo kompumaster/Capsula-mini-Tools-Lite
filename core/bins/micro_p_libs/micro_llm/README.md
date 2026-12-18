@@ -330,6 +330,6 @@ micro_llm/
   errors.py        LlmError
   engine/          интерфейс движка и реестр
   engines/         openai, deepseek, opencode, fake
-  net/             http (GET/POST, TLS) и sse-разбор
+  net/             http (GET/POST/DELETE, TLS) и sse-разбор
   text/system.py   чтение системного промпта
 ```

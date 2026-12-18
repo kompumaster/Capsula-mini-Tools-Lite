@@ -202,6 +202,15 @@ class Audio:
         except Exception as exc:
             raise AgentError("динамик: {}".format(exc))
 
+    def error(self):
+        """Двойной низкий сигнал ошибки."""
+        self._require()
+        try:
+            self._speaker.tone(330, 0.15, wait=True)
+            return self._speaker.tone(220, 0.25, wait=True)
+        except Exception as exc:
+            raise AgentError("динамик: {}".format(exc))
+
     def stop(self):
         self._require()
         try:

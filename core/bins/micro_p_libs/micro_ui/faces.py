@@ -13,6 +13,7 @@ GLYPHS = {
     "0": 0x3F,
     "O": 0x3F,
     "8": 0x7F,
+    "9": 0x6F,
     "o": 0x5C,
     "о": 0x5C,
     "П": 0x37,
@@ -33,6 +34,7 @@ FACES = {
     "smile": ("u", "u"),
     "big": ("U", "U"),
     "speech": ("8", "8"),
+    "error": ("9", "9"),
 }
 
 # Псевдонимы для внешних вызовов.
@@ -44,7 +46,6 @@ ALIASES = {
     "surprise": "wide",
     "sad": "narrow",
     # старые имена режимов
-    "error": "flat",
     "think": "wink",
     "speak": "big",
 }
@@ -56,7 +57,7 @@ MODE_FACES = {
     "think": "wink",
     "search": "calm",
     "speak": "speech",
-    "error": "flat",
+    "error": "error",
     "music": "calm",
 }
 

@@ -27,7 +27,7 @@
 | `micro_p_libs/micro_ww/` | ключевое слово: пакет, `bins/`, `models/` (9 моделей) | 985K | см. `SHA256SUMS` |
 | `micro_p_libs/micro_ui/` | дисплей и кольцо: пакет, `bins/libc_spectrum.so` | 230K | см. `SHA256SUMS` |
 | `micro_p_libs/micro_agent/` | оркестратор: пакет, `modules/`, радио-клиент | 206K | см. `SHA256SUMS` |
-| `micro_p_libs/micro_llm/` | LLM-клиент: пакет, движки, `net/` | 74K | см. `SHA256SUMS` |
+| `micro_p_libs/micro_llm/` | LLM-клиент: движки OpenAI/DeepSeek/OpenCode/fake, `net/` | 74K | см. `SHA256SUMS` |
 | `micro_p_libs/micro_radio/` | радио: каталог и выбор станций | 80K | см. `SHA256SUMS` |
 | `micro_p_libs/micro_player/` | плеер: пакет, `bins/` (5 `.so`), `metadata/` | 1041K | см. `SHA256SUMS` |
 

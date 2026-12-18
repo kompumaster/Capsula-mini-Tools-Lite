@@ -151,6 +151,9 @@ Enter; пункт `10` доступен. В строке каждого пунк
 - **Работать с Bluetooth и Wi-Fi.** A2DP-звук приостанавливается на
   время ответа и возвращается после; при потере сети есть watchdog и
   точка доступа.
+- **Сообщать об ошибках.** При сбое ASR/TTS/LLM колонка показывает
+  `9 9`, красное кольцо и играет двойной низкий сигнал. Движок LLM
+  переключается в `[llm] engine` (`openai`, `deepseek`, `opencode`).
 
 Пошаговая установка - [STEPS.md](STEPS.md). Устройство, команды и
 настройки - [README агента](core/bins/micro_p_libs/micro_agent/README.md).
@@ -162,7 +165,9 @@ Enter; пункт `10` доступен. В строке каждого пунк
 
 - `/home/.env` - ключи `YANDEX_API`, `OAI_LLM_API`, `OAI_LLM_URL`,
   `OAI_LLM_MODEL`; для движка `opencode` - `OPENCODE_URL`,
-  `OPENCODE_PASSWORD`, `OPENCODE_MODEL`.
+  `OPENCODE_PASSWORD`, `OPENCODE_MODEL`, при необходимости
+  `OPENCODE_PROVIDER`, `OPENCODE_USER`, `OPENCODE_AGENT`,
+  `OPENCODE_ALLOW`.
 - `/home/a_settings.ini` - настройки помощника: фраза-активация, ASR,
   TTS, яркость, кнопки, радио и плеер.
 - `/home/system.txt` - системный промпт для LLM.
