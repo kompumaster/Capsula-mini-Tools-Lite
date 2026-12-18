@@ -42,6 +42,8 @@ def _load_builtins():
     register_engine("fake", FakeEngine)
     from micro_asr.engines.yandexv1 import YandexV1Engine
     register_engine("yandexv1", YandexV1Engine)
+    from micro_asr.engines.whisper_http import WhisperHttpEngine
+    register_engine("whisper_http", WhisperHttpEngine)
 
 
 def register_engine(name, factory, replace=False):

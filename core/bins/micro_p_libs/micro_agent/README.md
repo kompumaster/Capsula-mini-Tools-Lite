@@ -122,8 +122,12 @@
   `OPENCODE_PROVIDER`, `OPENCODE_USER`, `OPENCODE_AGENT` и
   `OPENCODE_ALLOW` (список разрешённых MCP-инструментов, например
   `home-assistant_*`). Движок выбирается в `[llm] engine` (`opencode`
-  или напрямую `openai`/`deepseek`). Без ключей агент запускается, но
-  не сможет отвечать через LLM и использовать облачные ASR/TTS;
+  или напрямую `openai`/`deepseek`). Для локального распознавания
+  движок `[asr] engine=whisper_http` использует `WHISPER_URL`
+  (`http://10.115.0.2:8764`), для локальной озвучки
+  `[tts] engine=piper_http` - `PIPER_URL`. Без ключей агент
+  запускается, но не сможет отвечать через LLM и использовать
+  облачные ASR/TTS;
 - системный промпт `/home/system.txt`; имя помощника подставляется из
   `[ww] model`, если его нет в промпте;
 - свободный микрофон: `voice-agent` и другие ASR-клиенты не должны
@@ -184,7 +188,8 @@
 - AVRCP (`play` для телефона и переключение треков) вживую ещё не
   проверен;
 - `micro_server` и `/api/status` есть, но в `main()` не подключены;
-- Edge TTS отложен, используется `yandexv1`.
+- TTS выбирается в `[tts] engine`: `piper_http` (локальный Piper по
+  `PIPER_URL`), `edge` или `yandexv1`.
 
 ## Технические подробности
 

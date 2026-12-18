@@ -25,6 +25,13 @@
 Для движка `deepseek` в `/home/.env` дополнительно задаются
 `DEEPSEEK` и `DS_MODEL`.
 
+Для движка `piper_http` (локальный Piper TTS в Docker) задаётся
+`PIPER_URL` - адрес сервиса, например `http://10.115.0.2:8763`; при
+нестандартной частоте голоса также `PIPER_RATE` (по умолчанию 22050).
+
+Для движка `whisper_http` (локальный Whisper ASR в Docker) задаётся
+`WHISPER_URL` - адрес сервиса, например `http://10.115.0.2:8764`.
+
 Для движка `opencode` (удалённый сервер OpenCode) задаются:
 
 - `OPENCODE_URL` - полный адрес сервера, например
@@ -36,8 +43,8 @@
 - `OPENCODE_USER` - пользователь Basic auth, по умолчанию `opencode`;
 - `OPENCODE_AGENT` - агент OpenCode, по умолчанию `build`;
 - `OPENCODE_ALLOW` - разрешённые действия через запятую (например
-  `home-assistant_*`); остальные запрещаются в сессии, а Code Mode
-  отключается.
+  `home-assistant_*,webfetch,websearch,victoriametrics_*`); остальные
+  запрещаются в сессии, а Code Mode отключается.
 
 Движок выбирается в `[llm] engine` файла `/home/a_settings.ini`:
 `opencode` - через удалённый OpenCode, `openai` или `deepseek` -

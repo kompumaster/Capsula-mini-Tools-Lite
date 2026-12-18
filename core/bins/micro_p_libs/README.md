@@ -23,8 +23,8 @@
 |---|---:|---|
 | [`micro_hal`](micro_hal/README.md) | 0.2.6 | доступ к железу: дисплей, кольцо, кнопки, свет, NTP, громкость, микрофоны, динамик, Bluetooth, Wi-Fi |
 | [`micro_ww`](micro_ww/README.md) | 0.1.1 | локальное распознавание ключевой фразы без сети |
-| [`micro_asr`](micro_asr/README.md) | 0.2.2 | распознавание речи через Yandex SpeechKit, запись с микрофона и отмена записи |
-| [`micro_tts`](micro_tts/README.md) | 0.4.0 | синтез речи (Edge TTS), MP3-плеер и кэш |
+| [`micro_asr`](micro_asr/README.md) | 0.2.3 | распознавание речи (Whisper HTTP, Yandex SpeechKit), запись с микрофона и отмена записи |
+| [`micro_tts`](micro_tts/README.md) | 0.4.1 | синтез речи (Piper HTTP, Edge TTS, Yandex), MP3-плеер и кэш |
 | [`micro_llm`](micro_llm/README.md) | 0.1.5 | ответы через DeepSeek, OpenAI-совместимый сервис, удалённый OpenCode или `fake` |
 | [`micro_ui`](micro_ui/README.md) | 0.4.1 | отдельный процесс дисплея и кольца: часы, смайлы, оверлеи, спектр музыки |
 | [`micro_radio`](micro_radio/README.md) | 0.9.3 | каталог станций, поиск, выбор, исключение и недоступность станций |
@@ -90,7 +90,8 @@
 ## Настройки и файлы в `/home`
 
 - `/home/.env` - ключи `YANDEX_API`, `OAI_LLM_API`, `OAI_LLM_URL`,
-  `OAI_LLM_MODEL`; для движка `opencode` - `OPENCODE_URL`,
+  `OAI_LLM_MODEL`; для `piper_http` - `PIPER_URL`; для `whisper_http` -
+  `WHISPER_URL`; для движка `opencode` - `OPENCODE_URL`,
   `OPENCODE_PASSWORD`, `OPENCODE_MODEL` (и при необходимости
   `OPENCODE_USER`, `OPENCODE_PROVIDER`, `OPENCODE_AGENT`,
   `OPENCODE_ALLOW`).

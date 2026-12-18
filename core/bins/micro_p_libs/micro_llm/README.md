@@ -91,7 +91,7 @@ OPENCODE_PASSWORD=...
 OPENCODE_MODEL=qwen4-35b-a3b-ud-iq4_xs
 OPENCODE_PROVIDER=strata          # можно не задавать: движок спросит сервер
 OPENCODE_AGENT=build              # можно не задавать: агент сервера
-OPENCODE_ALLOW=home-assistant_*   # только разрешённые MCP/инструменты
+OPENCODE_ALLOW=home-assistant_*,webfetch,websearch,victoriametrics_*  # разрешённые инструменты
 ```
 
 Пользователь Basic-авторизации по умолчанию `opencode`, меняется

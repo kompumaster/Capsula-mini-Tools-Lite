@@ -1,0 +1,25 @@
+services:
+  piper:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PIPER_VOICE: ${PIPER_VOICE:-ru_RU-irina-medium}
+    image: piper-tts:local
+    container_name: piper-tts
+    restart: unless-stopped
+    user: "10001:10001"
+    environment:
+      PIPER_VOICE: ${PIPER_VOICE:-ru_RU-irina-medium}
+    ports:
+      - "${PIPER_PORT:-8763}:8763"
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8763/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s

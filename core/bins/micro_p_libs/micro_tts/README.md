@@ -4,11 +4,13 @@
 динамик. Что и когда говорить, решает вызывающий код, например
 [`micro_agent`](../micro_agent/README.md).
 
-Версия 0.4.0.
+Версия 0.4.1.
 
 ## Что умеет
 
 - Синтезировать короткие фразы и длинный текст.
+- Локальный Piper TTS через HTTP: `POST /synthesize` возвращает WAV,
+  голос задаётся на сервере; адрес `PIPER_URL` в `/home/.env`.
 - Edge TTS: русские голоса `ru-RU-DmitryNeural` и
   `ru-RU-SvetlanaNeural`.
 - Yandex SpeechKit v1: голос `filipp` и другие, PCM 16 кГц без
@@ -45,7 +47,11 @@
 - сеть и верное время (NTP) для новых фраз;
 - каталог кеша `/home/microp/tts_cache` создаётся сам;
 - для `yandexv1` нужен ключ `YANDEX_API=...` в `/home/.env`
-  (права `600`, один ключ на распознавание и синтез).
+  (права `600`, один ключ на распознавание и синтез);
+- для `piper_http` нужен адрес `PIPER_URL=http://10.115.0.2:8763` в
+  `/home/.env` и запущенный сервис Piper (`docker compose up -d --build`
+  в каталоге `voice_tools/piper/`). Частота по умолчанию 22050 Гц, при
+  другом голосе её можно задать через `PIPER_RATE`.
 
 Пакет ставится в `/home/microp/micro_tts/`:
 
@@ -120,11 +126,21 @@ tts.play(job)
 
 ## Движки
 
+- `piper_http` - локальный Piper через HTTP, WAV → PCM `s16le` моно,
+  адрес `PIPER_URL`, скорость через `length_scale`;
 - `edge` - сетевой Edge TTS, MP3 24 кГц, русские голоса;
 - `yandexv1` - Yandex SpeechKit v1, REST, PCM 16 кГц, голос `filipp`
   и другие; в [`micro_agent`](../micro_agent/README.md) используется
   по умолчанию с голосом `jane`;
 - `fake` - тишина для проверок, работает без сети и по умолчанию.
+
+Пример Piper HTTP:
+
+```python
+tts = TTS(engine="piper_http",
+          options={"url": "http://10.115.0.2:8763"})
+tts.say("Привет!")
+```
 
 ```python
 from micro_tts import register_engine

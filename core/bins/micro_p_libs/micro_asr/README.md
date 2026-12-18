@@ -5,8 +5,9 @@
 слушать, решает вызывающий код: например,
 [`micro_agent`](../micro_agent/README.md).
 
-Версия 0.2.2. Движки: `fake` (без сети) и `yandexv1` (Yandex
-SpeechKit, синхронный REST).
+Версия 0.2.3. Движки: `fake` (без сети), `yandexv1` (Yandex
+SpeechKit, синхронный REST) и `whisper_http` (локальный сервер
+faster-whisper по HTTP).
 
 ## Что умеет
 
@@ -14,7 +15,8 @@ SpeechKit, синхронный REST).
   [`micro_hal`](../micro_hal/README.md).
 - Останавливать запись по тишине (VAD) или строго по времени.
 - Распознавать готовое аудио из памяти или файла: PCM, WAV, MP3.
-- Распознавать речь через Yandex SpeechKit (`yandexv1`).
+- Распознавать речь через Yandex SpeechKit (`yandexv1`) или локальный
+  Whisper через HTTP (`whisper_http`, адрес `WHISPER_URL`).
 - Отменять запись по callback: например, кнопкой `circle` во время
   вопроса в [`micro_agent`](../micro_agent/README.md).
 - Подключать свои движки распознавания через реестр.
@@ -36,7 +38,9 @@ SpeechKit, синхронный REST).
 - свободный микрофон: если его занимает `voice-agent`, запись не
   пойдёт;
 - сеть и ключ Yandex SpeechKit в `/home/.env` (`YANDEX_API`) для
-  движка `yandexv1`;
+  движка `yandexv1`; для `whisper_http` - адрес
+  `WHISPER_URL=http://10.115.0.2:8764` и запущенный сервис Whisper
+  (`docker compose up -d --build` в каталоге `voice_tools/whisper/`);
 - путь `/home/microp` и `.frozen` в `MICROPYPATH`:
 
   ```sh
@@ -145,10 +149,14 @@ text = asr.recognize_file("/home/microp/voice.mp3")
 |---|---|
 | `fake` | возвращает детерминированный текст, работает без сети |
 | `yandexv1` | Yandex SpeechKit, синхронный REST; ключ `YANDEX_API`; лимиты 30 с и 1 МБ, без частичных результатов |
+| `whisper_http` | локальный faster-whisper через HTTP, PCM `s16le` моно; адрес `WHISPER_URL`, лимиты 30 с и 4 МБ |
 
 ```python
 asr = ASR(engine="yandexv1")
 text = asr.recognize_file("/home/microp/voice.mp3")
+
+asr = ASR(engine="whisper_http")
+text = asr.recognize_file("/home/microp/voice.wav")
 ```
 
 Свой движок подключается через реестр:

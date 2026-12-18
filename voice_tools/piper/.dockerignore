@@ -1,0 +1,17 @@
+.git
+.env
+backup
+patched
+_tmp
+__pycache__
+*.pyc
+*.old
+voices
+core
+driver
+img
+*.md
+*.bat
+*.sh
+!entrypoint.sh
+requirements.txt
