@@ -65,6 +65,10 @@ class Speech:
         self._asr_factory = asr_factory
         self._paused = False
         self._opened = False
+        self._athena = None
+        if self.mic_source == "athena":
+            from micro_asr.athena import AthenaMic
+            self._athena = AthenaMic()
 
     def _make_ww(self):
         from micro_ww import WakeWord
@@ -72,7 +76,7 @@ class Speech:
         options = {
             "engine": "microwakeword",
             "model": self.model,
-            "mic": lambda: MicroHalMic(source=self.mic_source),
+            "mic": self._athena or (lambda: MicroHalMic(source=self.mic_source)),
         }
         if self.threshold is not None:
             options["threshold"] = self.threshold
@@ -87,8 +91,8 @@ class Speech:
         from micro_asr.sources.mic import MicroHalMic
         return ASR(
             engine=self.asr_engine,
-            mic=lambda: MicroHalMic(source=self.mic_source,
-                                    settle_ms=0))
+            mic=self._athena or (lambda: MicroHalMic(
+                source=self.mic_source, settle_ms=0)))
 
     def open(self):
         if self._opened:
@@ -115,9 +119,14 @@ class Speech:
     def wait_keyword(self, timeout=None):
         """Ждать ключевую фразу; вернуть событие или None."""
         self._require()
+        if self._paused:
+            return None
         try:
             event = self._ww.listen(timeout=timeout)
         except Exception as exc:
+            if self._athena:
+                self._athena.shutdown()
+                self._ww.stop()
             raise AgentError("ключевое слово: {}".format(exc))
         if event is not None:
             self._ww.stop()
@@ -126,6 +135,9 @@ class Speech:
     def capture(self, max_seconds=None, cancel=None):
         """Записать и распознать вопрос; после - снова слушать фразу."""
         self._require()
+        if self._paused:
+            from micro_asr.errors import AsrCancelled
+            raise AsrCancelled("микрофон выключен")
         seconds = self.max_seconds if max_seconds is None else _max_seconds(
             max_seconds)
         options = {
@@ -184,17 +196,21 @@ class Speech:
             self._ww.stop()
         except Exception as exc:
             raise AgentError("ключевое слово: {}".format(exc))
-        self._paused = True
+        finally:
+            self._paused = True
+            if self._athena:
+                self._athena.shutdown()
         return True
 
     def resume(self):
         """Снова слушать ключевую фразу."""
         self._require()
+        # При временной ошибке открытия следующий опрос повторит попытку.
+        self._paused = False
         try:
             self._ww.start()
         except Exception as exc:
             raise AgentError("ключевое слово: {}".format(exc))
-        self._paused = False
         return True
 
     def close(self):
@@ -208,6 +224,8 @@ class Speech:
             self._asr.close()
         except Exception:
             pass
+        if self._athena:
+            self._athena.shutdown()
         self._opened = False
         return True
 
