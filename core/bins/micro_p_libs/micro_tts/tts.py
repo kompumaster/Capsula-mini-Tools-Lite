@@ -919,6 +919,18 @@ class TTS:
                 and self._active_job.playback
                 in (PLAYBACK_PLAYING, PLAYBACK_PAUSED))
 
+    def release_finished(self):
+        """Освободить задачи, если повторное play(job) больше не нужно."""
+        if self._active_job is not None or self._pending is not None:
+            return False
+        for job in self._jobs.values():
+            self._remove_job_file(job)
+        self._jobs.clear()
+        self._encoded.clear()
+        self._last_job = None
+        self._last_prepared = None
+        return True
+
     def close(self):
         """Остановить всё, закрыть движок и плеер."""
         if self._closed:
@@ -942,13 +954,8 @@ class TTS:
             self._cache = None
             self._pending = None
             self._active_job = None
-            self._last_job = None
-            self._last_prepared = None
-            for job in self._jobs.values():
-                self._remove_job_file(job)
-            self._jobs = {}
+            self.release_finished()
             self._closed = True
-        self._encoded.clear()
         return True
 
     def __enter__(self):

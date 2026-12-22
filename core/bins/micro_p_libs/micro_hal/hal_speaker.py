@@ -154,7 +154,10 @@ def running():
         if _alive(pid) and _is_player(pid):
             return pid
         _forget_pid()
-    return _scan()
+    pid = _scan()
+    if pid is None:
+        _release_pause()
+    return pid
 
 
 def _options(sink, raw=False, rate=16000, channels=1, latency_msec=100):
@@ -249,9 +252,8 @@ def play(path, sink=SINK, raw=False, rate=16000, channels=1,
         raise HalError("нет {}".format(player))
     options = _options(sink, raw, rate, channels, latency_msec)
 
-    global _ACTIVE_SINK, _PAUSED, _LAST_PID, _STOPPED_PID
-    _ACTIVE_SINK = sink
-    _PAUSED = False
+    global _ACTIVE_SINK, _LAST_PID, _STOPPED_PID
+    _set_sink(sink)
     _LAST_PID = None
     _STOPPED_PID = None
     _remove_status()
@@ -289,8 +291,7 @@ def play(path, sink=SINK, raw=False, rate=16000, channels=1,
 
 def _halt():
     """Оборвать текущий процесс; True, если он был."""
-    global _PAUSED, _STOPPED_PID
-    _PAUSED = False
+    global _STOPPED_PID
     pid = running()
     if pid is None:
         _forget_pid()
@@ -307,6 +308,7 @@ def _halt():
         time.sleep(0.05)
     _forget_pid()
     _remove_status()
+    _release_pause()
     return True
 
 
@@ -383,9 +385,23 @@ def pause():
 
 def resume():
     """Продолжить воспроизведение; True при успехе."""
-    global _PAUSED
     if running() is None or not _PAUSED:
         return False
+    return _release_pause()
+
+
+def _set_sink(sink):
+    global _ACTIVE_SINK
+    if not _release_pause():
+        raise HalError("не удалось снять паузу с " + _ACTIVE_SINK)
+    _ACTIVE_SINK = sink
+
+
+def _release_pause():
+    """Пауза относится ко всему выходу и переживает завершение плеера."""
+    global _PAUSED
+    if not _PAUSED:
+        return True
     if not _suspend_sink(_ACTIVE_SINK, False):
         return False
     _PAUSED = False
@@ -432,7 +448,6 @@ class Stream:
 
     def open(self):
         """Создать FIFO и запустить `pacat`; вернуть себя."""
-        global _ACTIVE_SINK, _PAUSED
         hal_common.require_va_stopped("динамик")
         sink = _check_sink(self.sink)
         if running() is not None:
@@ -442,8 +457,7 @@ class Stream:
         if self.rate <= 0 or self.channels <= 0:
             raise HalError("rate и channels должны быть больше нуля")
 
-        _ACTIVE_SINK = sink
-        _PAUSED = False
+        _set_sink(sink)
 
         _remove_fifo()
         if hal_common.run("mkfifo {}".format(_quote(FIFO))) != 0:
@@ -538,8 +552,6 @@ class Stream:
             _halt()
         _remove_fifo()
         self._pid = None
-        global _PAUSED
-        _PAUSED = False
         return True
 
     def stop(self):
@@ -548,8 +560,6 @@ class Stream:
             return False
         self._opened = False
         self._shutdown()
-        global _PAUSED
-        _PAUSED = False
         return True
 
     def __enter__(self):

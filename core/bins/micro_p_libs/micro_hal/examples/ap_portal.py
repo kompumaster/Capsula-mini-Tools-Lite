@@ -368,7 +368,9 @@ def main():
     except Exception as exc:
         print("скан:", type(exc).__name__, str(exc)[:60])
     sys.stdout.flush()
-    SERVER = _open_server()
+    # При запуске из агента start_ap() уже открыл сокет.
+    if SERVER is None:
+        SERVER = _open_server()
     print("портал: http://{}:{}/".format(AP_IP, PORT))
     sys.stdout.flush()
     try:
@@ -413,6 +415,7 @@ def main():
     finally:
         if SERVER is not None:
             SERVER.close()
+            SERVER = None
 
 
 if __name__ == "__main__":

@@ -567,9 +567,8 @@ class Agent:
     def _poll_capture_cancel(self):
         """Проверить кнопки во время блокирующего захвата голоса.
 
-        Возвращает `True`, если нажали `circle` в состоянии
-        ожидания/записи вопроса. Другие действия не запускаются, пока
-        микрофон удерживает ASR.
+        Во время записи обрабатываем отмену и выключение микрофона.
+        Для них не требуется опрашивать Bluetooth, плеер и радио.
         """
         buttons = self.services.get("buttons")
         if buttons is None or self.router is None:
@@ -579,15 +578,20 @@ class Agent:
         except Exception as exc:
             print("BUTTONS error", type(exc).__name__, str(exc))
             return False
+        if not events:
+            return self.muted
         try:
-            actions = self.router.route(events, self._button_context())
+            actions = self.router.route(events, {
+                "state": self.state.state, "muted": self.muted})
         except Exception as exc:
             print("BUTTONS error", type(exc).__name__, str(exc))
             return False
         for action in actions:
-            if action and action[0] == CANCEL:
+            if action and action[0] == MIC_TOGGLE:
+                self._set_muted(True)
                 return True
-        return False
+        return self.muted or any(action and action[0] == CANCEL
+                                 for action in actions)
 
     def _start_asr(self, speech):
         if self.state.dialog and self.state.state == STATE_ASR:
@@ -599,7 +603,8 @@ class Agent:
             pass
         # Затем переводим состояние в ASR и делаем захват с проверкой
         # отмены между окнами микрофона.
-        self.post(Event(ev.ASR_STARTED))
+        # Очередь событий обрабатывается только после возврата capture().
+        self._dispatch(self.state.handle(Event(ev.ASR_STARTED)))
         try:
             text = speech.capture(cancel=self._poll_capture_cancel)
         except Exception as exc:
@@ -609,13 +614,13 @@ class Agent:
                 AsrCancelled = ()
             if isinstance(exc, AsrCancelled):
                 print("ASR cancel")
-                self.post(Event(ev.CANCEL))
+                if not self.muted:
+                    self.post(Event(ev.CANCEL))
                 return
             self.post(Event(ev.ERROR, message=str(exc),
                             recover_ms=ERROR_RECOVER_MS))
             return
         if text:
-            print("ASR:", text)
             print("ASR text", len(text))
             self.post(Event(ev.UTTERANCE, text=text))
         else:
@@ -674,6 +679,8 @@ class Agent:
             events = buttons.poll(self._now_ms)
         except Exception as exc:
             print("BUTTONS error", type(exc).__name__, str(exc))
+            return []
+        if not events:
             return []
         actions = self.router.route(events, self._button_context())
         for action in actions:
@@ -1030,12 +1037,15 @@ def build_tts_options(settings):
     sample_rate = settings.get_int("tts", "sample_rate", 8000, 48000)
     if sample_rate not in TTS_RATES:
         sample_rate = 16000
-    return {
+    options = {
         "emotion": emotion,
         "speed": settings.get_float("tts", "speed", 0.1, 3.0),
         "lang": settings.get("tts", "lang") or "ru-RU",
         "sample_rate": sample_rate,
     }
+    if settings.get("tts", "engine") == "yandexv3":
+        options["pitch_shift"] = settings.get_int("tts", "pitch_shift", -1000, 1000)
+    return options
 
 
 AGE_LIMIT_TEMPLATE = (
