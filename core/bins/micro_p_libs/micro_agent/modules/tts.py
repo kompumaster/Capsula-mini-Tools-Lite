@@ -14,8 +14,8 @@ DEFAULT_ATTEMPTS = 3
 DEFAULT_RENEW_AFTER = 2
 DEFAULT_DELAY = 5.0
 DEFAULT_RECOVER_MS = 5000
-# По умолчанию весь ответ уходит одним запросом. `chunk_chars` нужен
-# только как запасной вариант для split=True.
+# В агенте ограничиваем размер PCM одного запроса к SpeechKit.
+SPEECHKIT_CHARS = 240
 DEFAULT_SPLIT = False
 DEFAULT_CHUNK_CHARS = 90
 
@@ -41,6 +41,22 @@ def _flag(value, name):
     return value
 
 
+class _AnswerParts:
+    """Объединить соседние короткие предложения в один запрос."""
+    language = "ru"
+    version = "answer-1"
+
+    def prepare(self, text, limit):
+        from micro_tts.text.russian import RussianNormalizer
+        result = []
+        for part in RussianNormalizer().prepare(text, limit=limit):
+            if result and len(result[-1]) + 1 + len(part) <= limit:
+                result[-1] += " " + part
+            else:
+                result.append(part)
+        return result
+
+
 class Tts:
     """Обёртка над `micro_tts.TTS` для цикла агента."""
 
@@ -64,6 +80,11 @@ class Tts:
         self.retry_delay = _delay(retry_delay)
         self.split = _flag(split, "split")
         self.chunk_chars = _positive_int(chunk_chars, "chunk_chars")
+        self._bounded = (engine == "yandexv1" and tts is None
+                         and tts_factory is None)
+        if self._bounded and not self.split:
+            self.split = True
+            self.chunk_chars = SPEECHKIT_CHARS
         self.cache = _flag(cache, "cache")
         self.recover_ms = _positive_int(recover_ms, "recover_ms")
         self._sleep = sleep if sleep is not None else time.sleep
@@ -85,6 +106,8 @@ class Tts:
             "cache": self.cache,
             "options": self._options(),
         }
+        if self._bounded:
+            kwargs["normalizer"] = _AnswerParts()
         if self.cache_dir is not None:
             kwargs["cache_dir"] = self.cache_dir
         try:
@@ -121,6 +144,10 @@ class Tts:
         self._active = False
         return self._tts
 
+    def _release_finished(self):
+        if self._bounded:
+            self._tts.release_finished()
+
     def say(self, text, cache=None):
         self._require()
         last = None
@@ -132,11 +159,25 @@ class Tts:
                         self._tts.stop()
                 except Exception:
                     pass
+                self._release_finished()
                 self._tts.say(text, wait=False, cache=cache)
                 self._active = True
                 return True
             except Exception as exc:
                 last = exc
+                if self._bounded:
+                    self._active = False
+                    self._tts.stop()
+                    self._release_finished()
+                    if (isinstance(exc, MemoryError) or
+                            "memory allocation failed" in str(exc)):
+                        if self.chunk_chars <= 60 or attempt >= self.attempts:
+                            break
+                        self.chunk_chars = max(60, self.chunk_chars // 2)
+                        self._tts.config.chunk_chars = self.chunk_chars
+                        import gc
+                        gc.collect()
+                        continue
                 if attempt >= self.attempts:
                     break
                 if attempt == self.renew_after:
@@ -148,7 +189,7 @@ class Tts:
                 if self.retry_delay:
                     self._sleep(self.retry_delay)
         raise AgentError("TTS: {} (попыток {})".format(
-            last, self.attempts))
+            last, attempt))
 
     def stop(self):
         self._require()
@@ -157,6 +198,7 @@ class Tts:
         except Exception as exc:
             raise AgentError("TTS: {}".format(exc))
         self._active = False
+        self._release_finished()
         return True
 
     def pause(self):
@@ -200,6 +242,7 @@ class Tts:
         if self._active and not self.busy():
             self._active = False
             message = self._take_error()
+            self._release_finished()
             if message:
                 print("TTS playback error", message)
                 return [Event(ERROR, message="TTS: " + message,
