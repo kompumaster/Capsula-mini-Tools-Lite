@@ -1,7 +1,6 @@
 """Команды включения и выключения авто-яркости."""
 
 from micro_agent.commands.base import Command
-from micro_agent.intent import has_any
 
 ON_WORDS = (
     "включи автояркость",
@@ -23,7 +22,7 @@ class AutoBrightnessOn(Command):
     ack_text = "автояркость включена"
 
     def matches(self, text):
-        return has_any(text, ON_WORDS)
+        return text in ON_WORDS
 
     def run(self, context):
         return context.set_auto(True)
@@ -35,7 +34,7 @@ class AutoBrightnessOff(Command):
     ack_text = "автояркость выключена"
 
     def matches(self, text):
-        return has_any(text, OFF_WORDS)
+        return text in OFF_WORDS
 
     def run(self, context):
         return context.set_auto(False)

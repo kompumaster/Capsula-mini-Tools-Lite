@@ -1,17 +1,20 @@
 """Команды громкости: выше и ниже."""
 
 from micro_agent.commands.base import Command
-from micro_agent.intent import has_any
-
-UP_WORDS = ("выше", "больше", "громче", "плюс", "прибавь", "увеличь",
-            "вверх", "погромче")
-DOWN_WORDS = ("ниже", "меньше", "тише", "минус", "убавь", "уменьш",
-              "вниз", "потише")
 
 
-def _volume(text):
-    return has_any(text, ("громк", "звук", "громче", "тише",
-                          "плюс", "минус", "погромче", "потише"))
+def _volume(text, directions, actions):
+    words = text.split()
+    if text in ("плюс", "минус"):
+        return text in actions
+    if len(words) == 1:
+        return text in directions
+    if len(words) == 2:
+        verb, obj = words
+        return ((verb in actions and obj in ("громкость", "звук"))
+                or (verb in ("сделай", "звук", "громкость") and obj in directions))
+    return (len(words) == 3 and words[0] == "сделай"
+            and words[1] in ("звук", "громкость") and words[2] in directions)
 
 
 class VolumeUp(Command):
@@ -20,8 +23,8 @@ class VolumeUp(Command):
     ack_text = "громкость повышена"
 
     def matches(self, text):
-        return _volume(text) and has_any(text, UP_WORDS) \
-            and not has_any(text, DOWN_WORDS)
+        return _volume(text, ("громче", "погромче"),
+                       ("плюс", "прибавь", "увеличь", "добавь", "повысь"))
 
     def run(self, context):
         return context.volume_up()
@@ -33,8 +36,8 @@ class VolumeDown(Command):
     ack_text = "громкость понижена"
 
     def matches(self, text):
-        return _volume(text) and has_any(text, DOWN_WORDS) \
-            and not has_any(text, UP_WORDS)
+        return _volume(text, ("тише", "потише"),
+                       ("минус", "убавь", "уменьши", "сбавь", "понизь"))
 
     def run(self, context):
         return context.volume_down()

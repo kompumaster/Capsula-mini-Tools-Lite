@@ -1,15 +1,19 @@
 """Команды включения и выключения Bluetooth."""
 
 from micro_agent.commands.base import Command
-from micro_agent.intent import has_any, has_word
 
-BT_WORDS = ("bluetooth", "блютуз", "блютус", "блютз")
-ON_WORDS = ("включ", "вруб", "активир", "старт", "подключ")
-OFF_WORDS = ("выключ", "отключ", "выкл", "отруб", "стоп")
+BT_WORDS = ("bluetooth", "блютуз", "блютус", "блютз", "bt")
+ON_WORDS = ("включи", "вруби", "активируй", "запусти", "подключи", "старт", "вкл", "on")
+OFF_WORDS = ("выключи", "отключи", "отруби", "стоп", "выкл", "off")
 
 
-def _bt(text):
-    return has_any(text, BT_WORDS) or has_word(text, "bt")
+def _bt(text, actions):
+    words = text.split()
+    if len(words) != 2:
+        return False
+    a, b = words
+    return ((a in actions and b in BT_WORDS)
+            or (b in actions and a in BT_WORDS))
 
 
 class BluetoothOff(Command):
@@ -18,8 +22,7 @@ class BluetoothOff(Command):
     ack_text = "блютус выключен"
 
     def matches(self, text):
-        return (_bt(text)
-                and (has_any(text, OFF_WORDS) or has_word(text, "off")))
+        return _bt(text, OFF_WORDS)
 
     def run(self, context):
         return context.bt_disable()
@@ -31,9 +34,7 @@ class BluetoothOn(Command):
     ack_text = "блютус включен"
 
     def matches(self, text):
-        on = has_any(text, ON_WORDS) or has_word(text, "on")
-        off = has_any(text, OFF_WORDS) or has_word(text, "off")
-        return _bt(text) and on and not off
+        return _bt(text, ON_WORDS)
 
     def run(self, context):
         return context.bt_enable()

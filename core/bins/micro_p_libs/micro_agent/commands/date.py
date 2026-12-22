@@ -1,7 +1,6 @@
 """Команда показа даты на дисплее."""
 
 from micro_agent.commands.base import Command
-from micro_agent.intent import has_any
 
 
 class DateCommand(Command):
@@ -10,8 +9,12 @@ class DateCommand(Command):
     ack_text = "дата на экране"
 
     def matches(self, text):
-        return has_any(text, ("дата", "дату", "число", "сегодняшн",
-                              "какое сегодня", "какой сегодня"))
+        return text in (
+            "дата", "дату", "число", "покажи дату", "покажи дату на экране", "покажи сегодняшнюю дату",
+            "покажи сегодняшнее число", "покажи текущую дату",
+            "какое сегодня число", "какое число сегодня",
+            "какая сегодня дата", "какая дата сегодня",
+        )
 
     def run(self, context):
         return context.show_date()
