@@ -7,3 +7,6 @@ __pycache__/
 _venv/
 
 *.old
+
+# Optional local build for the MP Libs patch
+/core/bins/micro_p_libs/micro_asr/bins/mini-athena

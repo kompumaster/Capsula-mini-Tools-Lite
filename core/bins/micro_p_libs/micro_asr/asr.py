@@ -237,6 +237,12 @@ class ASR:
     def _read_until_silence(self, mic, silence, max_seconds,
                             start_timeout, min_speech, threshold_db,
                             cancel=None):
+        # Источник с собственным VAD знает границы блоков и выдаёт
+        # тот же (PCM, speech). Не применяем порог dBFS второй раз.
+        read_vad = getattr(mic, "read_until_silence", None)
+        if callable(read_vad):
+            return read_vad(silence, start_timeout, max_seconds, min_speech,
+                            self._check_cancel, cancel)
         detector = SpeechDetector(
             rate=self.config.sample_rate,
             silence=silence,

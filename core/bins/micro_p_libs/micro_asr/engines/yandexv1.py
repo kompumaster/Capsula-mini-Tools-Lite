@@ -220,9 +220,9 @@ class YandexV1Engine(Engine):
             except Exception:
                 raise AsrError("Yandex: не разобрать ответ")
             result = data.get("result") if isinstance(data, dict) else None
-            if not isinstance(result, str) or not result.strip():
-                raise AsrError("Yandex: пустой результат")
-            return result
+            if not isinstance(result, str):
+                raise AsrError("Yandex: неверный формат результата")
+            return result if result.strip() else ""
         detail = _error_text(body)
         if status == 400:
             message = "Yandex: 400 - неверный запрос"
