@@ -8,7 +8,7 @@ import sys
 
 def read_key() -> str:
     """Одна клавиша без Enter; EOF в неинтерактивном режиме - 'q'."""
-    if os.name == "nt":
+    if os.name == "nt" and sys.stdin.isatty():
         try:
             import msvcrt
             return msvcrt.getwch()
