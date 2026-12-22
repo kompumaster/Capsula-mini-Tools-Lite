@@ -242,13 +242,13 @@ class Settings:
 
     def _read(self):
         try:
-            handle = open(self.path, "r")
+            handle = open(self.path, "rb")
         except OSError:
             self.sections = _copy(DEFAULTS)
             self.loaded = False
             return self
         try:
-            text = handle.read()
+            text = handle.read().decode("utf-8")
         finally:
             handle.close()
         self._apply(text, loaded=True)
@@ -385,11 +385,17 @@ class Settings:
         temp = target + ".tmp"
         handle = None
         try:
-            handle = open(temp, "w")
-            handle.write(text)
+            data = text.encode("utf-8")
+            handle = open(temp, "wb")
+            if handle.write(data) != len(data):
+                raise AgentError("неполная запись настроек")
             handle.close()
             handle = None
-            os.rename(temp, target)
+            if os.stat(temp)[6] != len(data):
+                raise AgentError("неверный размер файла настроек")
+            # В MicroPython на колонке есть rename, в Windows нужен replace.
+            replace = getattr(os, "replace", os.rename)
+            replace(temp, target)
         except Exception as exc:
             if handle is not None:
                 try:
