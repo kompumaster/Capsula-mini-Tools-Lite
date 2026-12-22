@@ -44,7 +44,7 @@
 - [`micro_hal`](../micro_hal/README.md) для вывода звука;
 - сеть и верное время (NTP) для новых фраз;
 - каталог кеша `/home/microp/tts_cache` создаётся сам;
-- для `yandexv1` нужен ключ `YANDEX_API=...` в `/home/.env`
+- для `yandexv1` и `yandexv3` нужен ключ `YANDEX_API=...` в `/home/.env`
   (права `600`, один ключ на распознавание и синтез).
 
 Пакет ставится в `/home/microp/micro_tts/`:
@@ -124,6 +124,9 @@ tts.play(job)
 - `yandexv1` - Yandex SpeechKit v1, REST, PCM 16 кГц, голос `filipp`
   и другие; в [`micro_agent`](../micro_agent/README.md) используется
   по умолчанию с голосом `jane`;
+- `yandexv3` - [REST v3](https://aistudio.yandex.ru/ru/docs/speechkit/tts-v3/api-ref/Synthesizer/utteranceSynthesis),
+  PCM моно, параметр `pitch_shift` в герцах. Для роли используется
+  `emotion`. Повторы запросов выполняет агент;
 - `fake` - тишина для проверок, работает без сети и по умолчанию.
 
 ```python

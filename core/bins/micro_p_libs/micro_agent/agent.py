@@ -1037,12 +1037,15 @@ def build_tts_options(settings):
     sample_rate = settings.get_int("tts", "sample_rate", 8000, 48000)
     if sample_rate not in TTS_RATES:
         sample_rate = 16000
-    return {
+    options = {
         "emotion": emotion,
         "speed": settings.get_float("tts", "speed", 0.1, 3.0),
         "lang": settings.get("tts", "lang") or "ru-RU",
         "sample_rate": sample_rate,
     }
+    if settings.get("tts", "engine") == "yandexv3":
+        options["pitch_shift"] = settings.get_int("tts", "pitch_shift", -1000, 1000)
+    return options
 
 
 AGE_LIMIT_TEMPLATE = (

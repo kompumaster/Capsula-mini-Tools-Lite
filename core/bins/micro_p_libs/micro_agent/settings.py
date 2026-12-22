@@ -66,6 +66,7 @@ DEFAULTS = {
     "tts": {
         "engine": "yandexv1",
         "voice": "jane",
+        "pitch_shift": "0",
         "cache": "false",
         "emotion": "neutral",
         "speed": "1.0",
@@ -112,6 +113,7 @@ SECTION_ORDER = ("agent", "network", "server", "ui", "ww", "llm",
                  "asr", "tts", "player", "radio", "keys", "audio")
 
 INT_KEYS = {
+    ("tts", "pitch_shift"): (-1000, 1000),
     ("agent", "tick_ms"): (1, 1000),
     ("agent", "age_limit"): (1, 120),
     ("network", "watchdog_ms"): (1, None),

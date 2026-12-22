@@ -80,7 +80,7 @@ class Tts:
         self.retry_delay = _delay(retry_delay)
         self.split = _flag(split, "split")
         self.chunk_chars = _positive_int(chunk_chars, "chunk_chars")
-        self._bounded = (engine == "yandexv1" and tts is None
+        self._bounded = (engine in ("yandexv1", "yandexv3") and tts is None
                          and tts_factory is None)
         if self._bounded and not self.split:
             self.split = True
