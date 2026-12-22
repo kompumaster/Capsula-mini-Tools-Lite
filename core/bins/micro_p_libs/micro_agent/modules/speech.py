@@ -158,10 +158,11 @@ class Speech:
                 raise
             raise AgentError("распознавание: {}".format(exc))
         finally:
-            try:
-                self._ww.start()
-            except Exception:
-                pass
+            if not self._paused:
+                try:
+                    self._ww.start()
+                except Exception:
+                    pass
 
     def stop(self):
         """Остановить ожидание/захват, не закрывая модули."""
